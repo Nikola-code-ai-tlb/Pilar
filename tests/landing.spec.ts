@@ -21,6 +21,7 @@ test('the sample follows the introduction immediately and benefits stay compact'
     }
     await expect(landing.locator('h1')).toHaveCSS('animation-name', 'none')
     await expect(landing.locator('.reader-window')).toHaveCSS('animation-name', 'none')
+    await expect(landing.getByRole('tabpanel')).toHaveCSS('animation-name', 'none')
   }
 })
 

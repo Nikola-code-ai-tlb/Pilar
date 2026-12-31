@@ -535,6 +535,11 @@
   color: var(--ink);
 }
 
+/* The preview mounts twice during hydration. Keep its tabs still on both renders. */
+.intro .reader-window [role='tabpanel'] {
+  animation: none;
+}
+
 /* Lesson Text */
 .intro .lesson-body {
   margin-top: 20px;
