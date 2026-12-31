@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { SiteLanguage, useSite } from './site'
 import { Popover } from 'radix-ui'
 import {
   BookMarked,
@@ -45,6 +46,7 @@ import { About, Invite, SampleBar } from './components/Community'
 import { Delivery } from './components/Delivery'
 import { launch } from './launch'
 import { Membership } from './components/Membership'
+import { ExtraLesson, LimitNotice, useAllowance } from './components/ExtraLesson'
 
 const pages = [
   ['Daily lesson', BookOpen],
@@ -58,6 +60,8 @@ type Scene =
   | 'goal'
   | 'custom'
   | 'swap'
+  | 'preparing'
+  | 'extra'
   | 'join'
   | 'invite'
   | 'about'
@@ -72,6 +76,7 @@ export default function Workspace({
   session: Session | null
   sessionError: boolean
 }) {
+  const { t, languageName } = useSite()
   const [sample] = useState(() => {
     const code = new URLSearchParams(location.search).get('sample') || ''
     return !session && sampleLanguages.includes(code) ? code : ''
@@ -83,7 +88,8 @@ export default function Workspace({
     addTrack,
     openSample,
     delivery,
-    swap,
+    requestLesson,
+    addTranslation,
     preferences,
     saveWord,
     saveProgress,
@@ -122,7 +128,18 @@ export default function Workspace({
   const lesson = editions.find((l) => l.id === selected) || current
   const dictionary = data.dictionary.filter((e) => editions.some((l) => e.lesson_id === l.id))
   const completed = data.history.filter((e) => editions.some((l) => e.lesson_id === l.id))
-  const days = new Set(editions.filter((l) => completed.some((h) => h.lesson_id === l.id)).map((l) => l.day))
+  const days = new Set(
+    editions.filter((l) => !l.extra && completed.some((h) => h.lesson_id === l.id)).map((l) => l.day),
+  )
+  const allowance = useAllowance(user)
+  const plans = () => show('membership')
+  const notice = <LimitNotice usage={allowance.usage} plans={plans} />
+  function extra() {
+    if (pending) return show('preparing')
+    fail('')
+    allowance.refresh()
+    show('extra')
+  }
   const sources = useSources(track, (v) => preferences(track, v))
   const [pending, setPending] = useState(false)
   const [sourceError, fail] = useState('')
@@ -132,8 +149,8 @@ export default function Workspace({
     if (!user) setPending(false)
     show(null)
   }
-  async function choose(choice: Override) {
-    if (pending) return
+  async function choose(choice: Override, mode: 'swap' | 'extra' = 'swap') {
+    if (pending) return show('preparing')
     fail('')
     if (choice.connector_id === 'custom') {
       show('custom')
@@ -142,22 +159,27 @@ export default function Workspace({
     const controller = new AbortController()
     request.current = controller
     setPending(true)
-    if (!choice.custom) show('swap')
+    if (!choice.custom && mode === 'swap') show('swap')
     try {
-      await swap(track, current, choice, controller.signal)
-      if (!controller.signal.aborted) navigate(0)
+      const edition = await requestLesson(track, current, choice, mode, controller.signal)
+      if (!controller.signal.aborted) navigate(0, mode === 'extra' ? edition?.id : '')
+      else if (edition?.extra) setIssue(t('Your extra lesson is ready in History.'))
     } catch (e) {
       if (controller.signal.aborted) {
         if (user) setIssue((e as Error).message)
         return
       }
-      if (choice.custom) fail((e as Error).message)
+      if (choice.custom || mode === 'extra') fail((e as Error).message)
       else {
         show(null)
         setIssue((e as Error).message)
       }
     } finally {
-      if (request.current === controller) setPending(false)
+      allowance.refresh()
+      if (request.current === controller) {
+        setPending(false)
+        show((scene) => (scene === 'preparing' ? null : scene))
+      }
     }
   }
   useEffect(() => {
@@ -215,7 +237,7 @@ export default function Workspace({
       {pages.map(([title, Icon], i) => (
         <button key={title} aria-current={page === i ? 'page' : undefined} onClick={() => navigate(i)}>
           <Icon />
-          {title}
+          {t(title)}
         </button>
       ))}
     </nav>
@@ -224,11 +246,11 @@ export default function Workspace({
     <div className="column-inner">
       <div className="rail-label overline">
         <span />
-        My column
+        {t('My column')}
         <span />
       </div>
       <h2>
-        Drum {lesson.day} <span>/ {track.total_goal_days}</span>
+        {t('Drum')} {lesson.day} <span>/ {track.total_goal_days}</span>
       </h2>
       <Column
         day={current.day}
@@ -250,7 +272,7 @@ export default function Workspace({
         <Laurel />
       </div>
       <button className="rail-link" onClick={() => show('goal')}>
-        {track.paused ? 'Delivery paused' : 'Track details'} <ArrowUpRight size={15} />
+        {track.paused ? 'Delivery paused' : t('Track details')} <ArrowUpRight size={15} />
       </button>
     </div>
   )
@@ -280,7 +302,7 @@ export default function Workspace({
                       }}
                     >
                       <PanelLeft />
-                      My column
+                      {t('My column')}
                     </button>
                   </>
                 )}
@@ -291,11 +313,11 @@ export default function Workspace({
                   }}
                 >
                   <Settings2 />
-                  Settings
+                  {t('Settings')}
                 </button>
                 <button onClick={() => setDark(!dark)}>
                   {dark ? <Sun /> : <Moon />}
-                  {dark ? 'Light mode' : 'Dark mode'}
+                  {dark ? t('Light mode') : t('Dark mode')}
                 </button>
               </Popover.Content>
             </Popover.Portal>
@@ -307,14 +329,15 @@ export default function Workspace({
         </div>
         {current && nav}
         <div className="utilities">
+          <SiteLanguage />
           <button
             className="invite-trigger"
-            title="Invite a friend"
-            aria-label="Invite a friend"
+            title={t('Invite a friend')}
+            aria-label={t('Invite a friend')}
             onClick={() => show('invite')}
           >
             <Share2 />
-            <span>Invite</span>
+            <span>{t('Invite')}</span>
           </button>
           <Popover.Root open={opened} onOpenChange={setOpened}>
             <Popover.Trigger className="lang-trigger">
@@ -323,8 +346,8 @@ export default function Workspace({
                 data-code={track.target_lang}
                 className={'flag flag-' + track.target_lang}
               />
-              <span className="lang-name">{languages[track.target_lang]}</span>
-              <span className="sr-only"> Language tracks</span>
+              <span className="lang-name">{languageName(track.target_lang)}</span>
+              <span className="sr-only"> {t('Language tracks')}</span>
               <ChevronDown size={15} />
             </Popover.Trigger>
             <Popover.Portal>
@@ -334,12 +357,12 @@ export default function Workspace({
                 className="popover track-list"
                 collisionPadding={12}
               >
-                <div className="overline">Language tracks</div>
+                <div className="overline">{t('Language tracks')}</div>
                 {data.tracks.map((t) => (
                   <button key={t.id} onClick={() => switchTrack(t.id)}>
                     <div>
                       <strong>
-                        {languages[t.target_lang]} · {t.baseline_cefr}
+                        {languageName(t.target_lang)} · {t.baseline_cefr}
                       </strong>
                       <small>
                         {[variantFor(t.target_lang, t.language_variant)?.label, t.path_topic]
@@ -364,7 +387,7 @@ export default function Workspace({
                     }}
                   >
                     <Plus />
-                    {sampleView ? 'Start free daily lessons' : 'New track'}
+                    {sampleView ? 'Start free daily lessons' : t('New track')}
                   </button>
                 )}
               </Popover.Content>
@@ -373,8 +396,8 @@ export default function Workspace({
           <span className="rule" />
           <button
             className="icon-button theme"
-            aria-label={dark ? 'Light mode' : 'Dark mode'}
-            title={dark ? 'Light mode' : 'Dark mode'}
+            aria-label={dark ? t('Light mode') : t('Dark mode')}
+            title={dark ? t('Light mode') : t('Dark mode')}
             onClick={() => setDark(!dark)}
           >
             {dark ? <Sun /> : <Moon />}
@@ -402,6 +425,12 @@ export default function Workspace({
           </button>
         </div>
       )}
+      {!scene && notice}
+      {!scene && pending && (
+        <div className="limit-notice" role="status">
+          <LoaderCircle className="spinning" size={16} /> {t('Preparing lesson…')}
+        </div>
+      )}
       {current ? (
         <div className="layout">
           <aside className="rail">{column}</aside>
@@ -409,8 +438,9 @@ export default function Workspace({
             {page === 0 && (
               <Reader
                 user={user}
+                extra={sampleView ? (accountsEnabled ? () => show('join') : undefined) : extra}
                 key={lesson.id + ':' + (lesson.audio?.native.url ?? '')}
-                {...{ track, lesson, dictionary, saveWord, saveProgress, sources, choose }}
+                {...{ track, lesson, dictionary, saveWord, saveProgress, sources, choose, addTranslation }}
                 completed={completed.find((h) => h.lesson_id === lesson.id)}
                 today={current.id === lesson.id}
                 goToday={() => navigate(0)}
@@ -521,12 +551,13 @@ export default function Workspace({
       {scene === 'foundation' && (
         <Foundation
           online={!!user}
+          notice={notice}
           initialLanguage={
             user && !current ? sampleLanguages.find((code) => sampleTrackId(code) === trackId) : undefined
           }
           close={() => show(null)}
           save={async (t, choice) => {
-            await addTrack(t, choice)
+            await addTrack(t, choice).finally(allowance.refresh)
             switchTrack(t.id)
           }}
         />
@@ -535,6 +566,16 @@ export default function Workspace({
       {scene === 'about' && <About close={() => show(null)} />}
       {scene === 'membership' && user && (
         <Membership user={user} returned={billingReturn || ''} close={() => show(null)} />
+      )}
+      {scene === 'extra' && (
+        <ExtraLesson
+          {...{ track, user, plans }}
+          close={cancel}
+          busy={pending}
+          error={sourceError}
+          usage={allowance.usage}
+          submit={(choice) => choose(choice, 'extra')}
+        />
       )}
       {(scene === 'profile' || scene === 'join' || scene === 'signin' || scene === 'google-error') && (
         <Profile
@@ -549,7 +590,14 @@ export default function Workspace({
       )}
       {!scene && sources.toast}
       {scene === 'custom' && (
-        <CustomSource close={cancel} busy={pending} submit={choose} error={sourceError} />
+        <CustomSource close={cancel} busy={pending} submit={choose} error={sourceError} notice={notice} />
+      )}
+      {scene === 'preparing' && (
+        <Modal title={t('Preparing lesson…')} close={cancel}>
+          <p className="row">
+            <LoaderCircle className="spinning" /> {t('You can keep reading while we finish your request.')}
+          </p>
+        </Modal>
       )}
       {scene === 'swap' && (
         <Modal title="Preparing your lesson" caption={'Drum ' + current.day} close={cancel}>

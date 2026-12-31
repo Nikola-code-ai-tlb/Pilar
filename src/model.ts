@@ -1,18 +1,23 @@
 export const levels = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const
 export type Level = (typeof levels)[number]
 export type Order = 'doric' | 'ionic' | 'corinthian'
-export const topics = [
-  'History & Archaeology',
-  'Science & Nature',
-  'World News',
-  'Literature',
-  'Technology',
-  'Everyday Culture',
-  'Geography',
-] as const
+export const topicGroups = {
+  'Culture & places': ['History & Archaeology', 'Everyday Culture', 'Literature', 'Geography'],
+  'In the news': ['World News', 'Europe', 'US News', 'Politics', 'Business'],
+  'Sport & racing': ['Sports', 'Football', 'Basketball', 'Tennis', 'Formula 1'],
+  'Science & technology': ['Science & Nature', 'Technology', 'Climate', 'Health', 'Space'],
+} as const
+export const topics = Object.values(topicGroups).flat()
 export type Topic = (typeof topics)[number]
+const sports = topicGroups['Sport & racing']
 export const connectors = [
   { id: 'acropolis', title: 'Acropolis Museum', tags: ['History & Archaeology', 'Everyday Culture'] },
+  { id: 'bbc_sport', title: 'BBC Sport', tags: sports },
+  {
+    id: 'bbc',
+    title: 'BBC News',
+    tags: ['World News', 'Europe', 'Politics', 'Business', 'Health', 'Science & Nature', 'Everyday Culture', 'Technology'],
+  },
   {
     id: 'smithsonian',
     title: 'Smithsonian Magazine',
@@ -21,18 +26,22 @@ export const connectors = [
   {
     id: 'sciencedaily',
     title: 'ScienceDaily',
-    tags: ['Science & Nature', 'History & Archaeology', 'Technology'],
+    tags: ['Science & Nature', 'History & Archaeology', 'Technology', 'Climate', 'Health', 'Space'],
   },
+  { id: 'espn', title: 'ESPN', tags: sports },
+  { id: 'sky', title: 'Sky News', tags: ['World News', 'US News', 'Politics', 'Business'] },
+  { id: 'nasa', title: 'NASA', tags: ['Space'] },
+  { id: 'cnbc', title: 'CNBC', tags: ['Business'] },
+  { id: 'aljazeera', title: 'Al Jazeera', tags: ['World News'] },
   {
-    id: 'bbc',
-    title: 'BBC News',
-    tags: ['World News', 'Science & Nature', 'Everyday Culture', 'Technology'],
+    id: 'guardian',
+    title: 'The Guardian',
+    tags: ['World News', 'Literature', 'Technology', 'Geography', 'Europe', 'US News', 'Politics', 'Business', 'Climate', ...sports],
   },
   { id: 'unesco', title: 'UNESCO', tags: ['Geography', 'History & Archaeology', 'Everyday Culture'] },
   { id: 'gutenberg', title: 'Project Gutenberg', tags: ['Literature'] },
-  { id: 'guardian', title: 'The Guardian', tags: ['World News', 'Literature', 'Technology', 'Geography'] },
   { id: 'custom', title: 'Custom source', tags: [] },
-] as const
+] as const satisfies readonly { id: string; title: string; tags: readonly Topic[] }[]
 export type ConnectorId = (typeof connectors)[number]['id']
 export type SourceState = 'active' | 'prioritized' | 'hidden'
 export type Preferences = Partial<Record<ConnectorId, SourceState>>
@@ -42,6 +51,7 @@ export type SourceOptions = {
   replace?: Lesson
 }
 export type SourceArticle = {
+  imageUrl?: string
   topic?: Topic
   title: string
   sourceName: string
@@ -68,6 +78,7 @@ export interface Track {
   cron_schedule: { time: string; timezone: string; minutes: number }
 }
 export interface Word {
+  illustration?: string
   word_surface: string
   reading?: string
   lemma: string
@@ -87,11 +98,14 @@ export interface AudioTrack {
   starts: number[]
 }
 export interface Lesson {
+  artwork?: 'publisher' | 'generated'
+  extra?: boolean
   source_topic?: Topic
   connector_id?: ConnectorId
   superseded?: boolean
   published_at?: string | null
   sentence_translations?: Record<string, Record<string, string>>
+  title_translations?: Record<string, string>
   word_translations?: Record<string, string[]>
   id: string
   track_id: string
@@ -117,7 +131,20 @@ export interface Entry extends Word {
   connector_source: string
   mastery_status: 'new' | 'learning' | 'mastered'
 }
+export type PracticeReview =
+  | { issue: 'limit' | 'unavailable' }
+  | {
+      reading: string
+      writing?: {
+        task: number
+        clarity: number
+        grammar: number
+        feedback: string
+        revision: string
+      }
+    }
 export interface HistoryEntry {
+  review?: PracticeReview
   lesson_id: string
   comprehension_score: number
   answers: number[]

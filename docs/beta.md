@@ -32,7 +32,7 @@ Ordinary `pnpm dev` uses the standalone reader. Keep a separate Neon test branch
 
 Confirm the connected project, branch, direct database connection, Worker and R2 binding before changing any live service. The release commands below **write to the selected environment**.
 
-1. For an existing provisioned branch with current credentials, use `pnpm db:migrate`. For a new environment follow the [cloud guide](backend.md). Apply all migrations through [0009](../neon/migrations/0009_plus_allowance.sql) even on the email-only beta. The Worker uses the shared reservation function for free lessons. Keep applied migrations untouched.
+1. For an existing provisioned branch with current credentials, use `pnpm db:migrate`. For a new environment follow the [cloud guide](backend.md). Apply all [migrations](../neon/migrations/) in sequence even on the email-only beta. The Worker uses the shared reservation function for free lessons. Keep applied migrations untouched.
 2. Run `pnpm beta:status`. Resolve missing migrations or schema issues. Check any queued work.
 3. Run `pnpm deploy:worker` when ready to publish. This verifies migration history and speech, then builds and tests the email-only client before deployment.
 4. Check `GET /api/health` for HTTP 200 and `{"ok":true}`. This checks liveness alone. Open a sample in a clean phone browser, confirm signup and resend, verify the code, create a track, play both recordings and save a word. Reload, sign out, use password recovery, sign back in and verify that another device sees the same library. Confirm a different account gets its own library.

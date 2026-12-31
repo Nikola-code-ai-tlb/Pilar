@@ -2,7 +2,25 @@
 
 [Light theme preview](illustrations-light.png) · [Dark theme preview](illustrations-dark.png)
 
-The reference is [the original Acropolis](../public/acropolis.png). The History & Archaeology hero keeps the original engraving with its existing lavender screen tint. The seven new pieces were generated from that reference using the built-in image generation tool. Each is a separate image. The reader loads one optimized WebP per lesson.
+## How a reading gets its image
+
+The [reader](../src/components/Artwork.tsx) displays the cover saved with each edition. It can reopen earlier versions after a swap. A missing cover, network error or decoding error restores a local engraving for the story or topic. Older readings use that same fallback. The guest course includes a matching engraving for each of its 14 stories and the four source samples.
+
+When creating a connected lesson, Pilar looks for a publisher’s Open Graph or Twitter image, then an image inside the article, then an RSS or Atom media image. The [Worker](../worker/artwork.ts) requests it with no browser cookies or credentials. The image host must be public and use HTTPS. Built-in feeds are restricted to their publisher and listed image hosts, including after redirects. The Worker accepts JPEG, PNG and WebP up to 2 MiB with matching headers and file signatures. It ignores common logo and tracking assets. A pasted passage never triggers a remote image request.
+
+If there is no usable source image, the Worker makes one [FLUX.1 schnell](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/) request using the topic and adapted titles. The prompt calls for a single object or place, indigo crosshatching, white paper and a lavender sun. The original snippet and any temporary image query parameters stay out of the image prompt. This is an illustration, so check factual details against the linked source. An unavailable model or failed image upload leaves the reading usable.
+
+Pilar stores the cover privately with the recording. The browser fetches it from an authenticated same-origin endpoint. See [setup and usage](backend.md#lesson-images). Local Ollama development can use source images via the DNS-checked local transport. It caches up to 16 covers in memory, then falls back to local engravings on eviction or restart. Local generation does not call Workers AI.
+
+## Illustrated words
+
+The [local picture bank](../public/noun-bank.webp) contains 72 original spot engravings. [The index](../src/nouns.ts) lists them in reading order, six across. The glossary can mark a concrete noun with a matching picture ID in any language. Older and bundled glosses use exact noun meanings, including aliases such as “pillar” for “column”. When there is no match the word stays text-only. The dictionary shows the picture beside the entry and again after **Reveal word**. It stays hidden during recall. Looking up words makes no model requests.
+
+The new assets were generated as sheets of separate engravings and exported to WebP. Use the same indigo, cream and muted mauve palette for additions. Noun icons should be legible at 40 pixels, with a single object and white margins. The 28 added panoramas cover archive stories and the new topics. The first eight category images are described below.
+
+## Original category artwork
+
+The reference is [the original Acropolis](../public/acropolis.png). The History & Archaeology hero keeps the original engraving with its existing lavender screen tint. The seven companion pieces were generated from that reference using the built-in image generation tool.
 
 ## Prompt set
 

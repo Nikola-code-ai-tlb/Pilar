@@ -1,3 +1,4 @@
+import { SiteLanguage, useSite } from '../site'
 import { useState } from 'react'
 import { CreditCard, LogOut, Plus } from 'lucide-react'
 import { accountsEnabled, signOut, type Session } from '../auth'
@@ -34,6 +35,7 @@ export function Profile({
   about: () => void
   membership: () => void
 }) {
+  const { t } = useSite()
   const [signUp, register] = useState(mode === 'join')
   const [message, report] = useState('')
   const [busy, setBusy] = useState(false)
@@ -52,28 +54,31 @@ export function Profile({
 
   return (
     <Modal
-      title={mode === 'profile' ? 'Profile & settings' : signUp ? 'Start free daily lessons' : 'Welcome back'}
+      title={
+        mode === 'profile' ? t('Profile & settings') : signUp ? 'Start free daily lessons' : 'Welcome back'
+      }
       close={close}
     >
       <div className="flow profile">
         {mode === 'profile' && (
           <div className="row justify-between">
-            Dark mode <Toggle name="Dark mode" checked={dark} change={setDark} />
+            {t('Dark mode')} <Toggle name={t('Dark mode')} checked={dark} change={setDark} />
           </div>
         )}
+        {mode === 'profile' && <SiteLanguage full />}
         {session && (
           <>
             <div className="account-summary">
               <p>{session.user.email}</p>
               <button className="text-button" disabled={busy} onClick={logout}>
                 <LogOut />
-                {busy ? 'Signing out…' : 'Sign out'}
+                {busy ? 'Signing out…' : t('Sign out')}
               </button>
             </div>
             <ErrorLine error={message} />
             {launch.billing && (
               <button className="secondary" onClick={membership}>
-                <CreditCard /> Membership &amp; billing
+                <CreditCard /> {t('Membership & billing')}
               </button>
             )}
             <AccountData user={session.user.id} />
@@ -88,7 +93,7 @@ export function Profile({
         {create && (
           <button className="primary" onClick={create}>
             <Plus />
-            New track
+            {t('New track')}
           </button>
         )}
         {sources.toast}
@@ -99,7 +104,7 @@ export function Profile({
             <p>Sample lessons, saved words and writing are stored in this browser.</p>
           ))}
         <button className="text-button privacy-link" onClick={about}>
-          {launch.portal ? 'Support Pilar & privacy' : 'About & privacy'}
+          {launch.portal ? 'Support Pilar & privacy' : t('About & privacy')}
         </button>
         {!session && mode === 'profile' && (
           <a className="text-button" href="/">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useSite } from '../site'
 import { Dialog, Tabs, Popover } from 'radix-ui'
 import {
   ArrowUpRight,
@@ -20,8 +21,9 @@ import {
 import type { Lesson, Track, HistoryEntry, Entry } from '../model'
 import { passageParts } from '../text'
 import { profiles } from '../languages'
-import { languages, type SaveWord, type Override } from '../library'
+import type { SaveWord, Override } from '../library'
 import { lessonHero } from '../illustrations'
+import { LessonArtwork, NounIllustration } from './Artwork'
 import { SourceShelf, SourceBadge, type Sources } from './Sources'
 import { useSpeech, type Speech } from './useSpeech'
 import { Dock } from './Dock'
@@ -31,6 +33,7 @@ import { ErrorLine } from './Common'
 import { ReportLesson } from './AccountData'
 import { readSetting, saveSetting } from '../storage'
 import { launch } from '../launch'
+import { ParagraphTranslations, TranslationPicker, useTranslations, WordTranslations } from './Translations'
 
 const phone = '(max-width: 740px)'
 const shortScreen = '(max-height: 560px) and (max-width: 1060px)'
@@ -49,21 +52,26 @@ interface Props {
   dictionary: Entry[]
   saveWord: SaveWord
   completed?: HistoryEntry
-  saveProgress: (entry: HistoryEntry) => Promise<void>
+  saveProgress: (entry: HistoryEntry, review?: boolean) => Promise<void>
+  addTranslation?: (id: string, code: string) => Promise<void>
   today: boolean
   goToday: () => void
   showColumn: () => void
   sources: Sources
   choose: (choice: Override) => void
+  extra?: () => void
   sampleBar: ReactNode
   invite: () => void
   about: () => void
 }
 export function Reader(props: Props) {
+  const { t } = useSite()
   const { lesson, track, completed, today, goToday, showColumn } = props
   const hero = lessonHero(lesson, track)
   const [phonetic, setPhonetic] = useState(false)
   const [translate, setTranslate] = useState(false)
+  const comparison = useTranslations(lesson, track, props.addTranslation)
+  const title = translate && lesson.title_translations?.[comparison.language]
   const [size, resize] = useState(() => Number(readSetting('pilar.size')) || 1)
   const [tab, setTab] = useState('read')
   const compact = useSyncExternalStore(subscribeToSize, isCompact, () => false)
@@ -99,23 +107,27 @@ export function Reader(props: Props) {
       {!today && (
         <button className="text-button back" onClick={goToday}>
           <ArrowLeft />
-          Back to today
+          {t('Back to today')}
         </button>
       )}
       <div className="lesson-hero">
         <div className="hero-copy">
           <div className="mobile-only progress-row">
             <button className="mobile-progress" onClick={showColumn}>
-              <Landmark size={15} /> Drum {lesson.day} / {track.total_goal_days} <ChevronRight size={14} />
+              <Landmark size={15} /> {t('Drum')} {lesson.day} / {track.total_goal_days}{' '}
+              <ChevronRight size={14} />
             </button>
             {compact && (
               <button className="jump-to-reading" onClick={() => changeTab('read')}>
-                <BookOpen size={16} /> Read now
+                <BookOpen size={16} /> {t('Read now')}
               </button>
             )}
           </div>
           <div className="meta overline">
-            <span className="accent">{hero.category}</span>
+            <span className="accent">
+              {lesson.extra && t('Extra lesson') + ' · '}
+              {t(hero.category)}
+            </span>
             <i />
             {lesson.cefr}
             <i />
@@ -135,8 +147,8 @@ export function Reader(props: Props) {
               </span>
             )}
           </h1>
-          <p className="subtitle" lang={track.known_langs[0]} dir="auto">
-            {lesson.translation}
+          <p className="subtitle" lang={title ? comparison.language : track.known_langs[0]} dir="auto">
+            {title || lesson.translation}
           </p>
           <SourceBadge lesson={lesson} sources={props.sampleBar ? undefined : props.sources} />
         </div>
@@ -155,20 +167,20 @@ export function Reader(props: Props) {
             </defs>
           </svg>
         )}
-        <img
-          key={hero.name}
-          className="engraving"
-          data-art={hero.name}
-          src={hero.src}
-          alt=""
-          fetchPriority="high"
-        />
+        <LessonArtwork key={lesson.id} lesson={lesson} user={props.user} fallback={hero} />
       </div>
       {props.sampleBar ||
         (today && (
           <SourceShelf
             compact={compact}
             sources={props.sources}
+            extra={
+              props.extra &&
+              (() => {
+                speech.pause()
+                props.extra?.()
+              })
+            }
             choose={(choice) => {
               speech.pause()
               props.choose(choice)
@@ -184,24 +196,23 @@ export function Reader(props: Props) {
           <Tabs.List aria-label="Lesson sections">
             <Tabs.Trigger value="read">
               <BookOpen />
-              Reading
+              {t('Reading')}
             </Tabs.Trigger>
             <Tabs.Trigger value="notes">
               <Layers3 />
-              <span>
-                <span className="wide">Keystone </span>notes
-              </span>
+              <span>{compact ? t('Notes') : t('Keystone notes')}</span>
             </Tabs.Trigger>
             <Tabs.Trigger value="practice">
               <NotebookPen />
-              Practice{completed && <Check size={14} />}
+              {t('Practice')}
+              {completed && <Check size={14} />}
             </Tabs.Trigger>
           </Tabs.List>
           <div className="type-controls" hidden={tab !== 'read'}>
             <button
               className="icon-button"
-              title="Show translation"
-              aria-label="Translation"
+              title={translate ? 'Hide translations' : 'Show translations'}
+              aria-label={t('Translation')}
               aria-pressed={translate}
               onClick={() => setTranslate(!translate)}
             >
@@ -242,10 +253,22 @@ export function Reader(props: Props) {
             words={lesson.words}
             phonetics={compact && hasPhonetics ? { checked: phonetic, change: setPhonetic } : undefined}
           />
-          <Passage {...props} {...{ display, speech, translate, phonetic, compact }} />
+          {translate && <TranslationPicker comparison={comparison} />}
+          <Passage {...props} {...{ display, speech, translate, comparison, phonetic, compact }} />
           <div className="end-reading">
+            {props.extra && (today || lesson.extra) && (
+              <button
+                className="text-button"
+                onClick={() => {
+                  speech.pause()
+                  props.extra?.()
+                }}
+              >
+                <Plus /> {t('Request another lesson')}
+              </button>
+            )}
             <button className="primary" onClick={() => changeTab('practice')}>
-              Start practice <ChevronRight />
+              {t('Start practice')} <ChevronRight />
             </button>
           </div>
         </Tabs.Content>
@@ -253,7 +276,9 @@ export function Reader(props: Props) {
           <div className="notes">
             {lesson.bridges.map((b, i) => (
               <section key={i}>
-                <span className="overline accent">Bridge 0{i + 1}</span>
+                <span className="overline accent">
+                  {t('Bridge')} 0{i + 1}
+                </span>
                 <h2 dir="auto">{b.title}</h2>
                 <p dir="auto">{b.body}</p>
               </section>
@@ -267,7 +292,7 @@ export function Reader(props: Props) {
             )}
             {props.dictionary.some((e) => e.lesson_id === lesson.id) && (
               <section>
-                <h2>Saved in this lesson</h2>
+                <h2>{t('Saved in this lesson')}</h2>
                 {props.dictionary
                   .filter((e) => e.lesson_id === lesson.id)
                   .map((e) => (
@@ -280,7 +305,7 @@ export function Reader(props: Props) {
             )}
             {/^https?:\/\//i.test(lesson.source_url) && (
               <a className="source" href={lesson.source_url} target="_blank" rel="noreferrer">
-                Original article · {lesson.source_title}
+                {t('Original article')} · {lesson.source_title}
                 <ArrowUpRight size={15} />
               </a>
             )}
@@ -292,10 +317,12 @@ export function Reader(props: Props) {
       </Tabs.Root>
       <footer className="reader-footer">
         <button onClick={props.invite}>
-          <Share2 /> Invite a friend
+          <Share2 /> {t('Invite a friend')}
         </button>
         {props.user && <ReportLesson user={props.user} lesson={lesson.id} />}
-        <button onClick={props.about}>{launch.portal ? 'Support Pilar & privacy' : 'About & privacy'}</button>
+        <button onClick={props.about}>
+          {launch.portal ? 'Support Pilar & privacy' : t('About & privacy')}
+        </button>
       </footer>
       <Dock
         {...{ speech, phonetic }}
@@ -311,6 +338,7 @@ export function Reader(props: Props) {
 function Passage({
   lesson,
   track,
+  comparison,
   dictionary,
   saveWord,
   speech,
@@ -322,30 +350,16 @@ function Passage({
   speech: Speech
   display: ReadingDisplay
   translate: boolean
+  comparison: ReturnType<typeof useTranslations>
   phonetic: boolean
   compact: boolean
 }) {
+  const { t } = useSite()
   const [index, lookup] = useState<number | null>(null)
   const [saving, pending] = useState(false)
   const [error, setError] = useState('')
   const anchor = useRef<HTMLElement>(null)
   const word = index === null ? null : lesson.words[index]
-  const locales = Object.keys(lesson.sentence_translations || {})
-  const [language, setLanguage] = useState(
-    locales.includes(track.known_langs[0]) ? track.known_langs[0] : locales[0] || track.known_langs[0],
-  )
-  const translated = word && lesson.sentence_translations?.[language]?.[word.source_sentence]
-  const meaning = index === null ? null : lesson.word_translations?.[language]?.[index]
-  const sample = word && lesson.paragraphs.find((p) => p.text.includes(word.source_sentence))
-  const aligned = sample && sample.text.split(/(?<=[.!?])\s+/)
-  const equivalents = sample && sample.translation.split(/(?<=[.!?])\s+/)
-  const sentence =
-    translated ||
-    (word &&
-      aligned &&
-      equivalents &&
-      aligned.length === equivalents.length &&
-      equivalents[aligned.indexOf(word.source_sentence)])
   const saved = dictionary.find(
     (e) =>
       e.lesson_id === lesson.id &&
@@ -384,42 +398,23 @@ function Passage({
       </button>
       {compact && <Dialog.Title {...display.target}>{display.wordText(word)}</Dialog.Title>}
       <div className="word-body" tabIndex={compact ? 0 : undefined}>
+        <NounIllustration word={word} language={track.target_lang} />
         {!compact && <h2 {...display.target}>{display.wordText(word)}</h2>}
         {display.hasReading(word) && display.wordText(word) !== word.reading && (
           <div className="word-reading" dir="auto">
             {word.reading}
           </div>
         )}
-        {locales.length > 1 && (
-          <select
-            className="lookup-language"
-            aria-label="Translation language"
-            value={language}
-            onChange={(event) => setLanguage(event.target.value)}
-          >
-            {locales.map((code) => (
-              <option key={code} value={code}>
-                {languages[code] || code}
-              </option>
-            ))}
-          </select>
-        )}
-        <div className="context" lang={language} dir="auto">
-          {meaning || word.contextual_translation}
-        </div>
-        {sentence && (
-          <div className="sentence-meaning">
-            <b>In this sentence</b>
-            <div {...display.target}>{display.text(word.source_sentence)}</div>
-            <p lang={language} dir="auto">
-              {sentence}
-            </p>
-          </div>
-        )}
+        <WordTranslations
+          lesson={lesson}
+          comparison={comparison}
+          index={index!}
+          original={<div {...display.target}>{display.text(word.source_sentence)}</div>}
+        />
         <dl>
-          <dt>Lemma</dt>
+          <dt>{t('Lemma')}</dt>
           <dd {...display.target}>{display.text(word.lemma)}</dd>
-          <dt>Literal</dt>
+          <dt>{t('Literal')}</dt>
           <dd dir="auto">{word.literal_translation}</dd>
         </dl>
         <p dir="auto">{word.morphology_note}</p>
@@ -442,12 +437,12 @@ function Passage({
         {saved ? (
           <>
             <Check />
-            Saved to dictionary
+            {t('Saved to dictionary')}
           </>
         ) : (
           <>
             <Bookmark />
-            Save to dictionary
+            {t('Save to dictionary')}
           </>
         )}
       </button>
@@ -504,11 +499,7 @@ function Passage({
                     {p.phonetic}
                   </div>
                 )}
-                {translate && (
-                  <div className="translation" dir="auto" lang={track.known_langs[0]}>
-                    {p.translation}
-                  </div>
-                )}
+                {translate && <ParagraphTranslations comparison={comparison} lesson={lesson} paragraph={p} />}
               </div>
             </section>
           )

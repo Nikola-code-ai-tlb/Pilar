@@ -72,6 +72,44 @@ test('funding is opt-in, requires a portal for checkout, and preserves portal-on
   )
 })
 
+test('sponsored readings require a complete sponsor and aligned plain text for supported languages', () => {
+  const fields = {
+    VITE_SPONSOR_NAME: 'Example Press',
+    VITE_SPONSOR_MESSAGE: 'Practice alongside our short stories.',
+    VITE_SPONSOR_URL: 'https://example.test',
+  }
+  const article = {
+    title: 'El parque',
+    level: 'A2',
+    paragraphs: ['Doy un paseo.'],
+    translations: { en: ['I take a walk.'] },
+  }
+  const valid = JSON.stringify({ es: article })
+  const configure = (VITE_SPONSOR_ARTICLES) => launchSettings({ ...fields, VITE_SPONSOR_ARTICLES })
+  assert.deepEqual(configure(valid).sponsor.articles.es, article)
+  assert.equal(configure('').sponsor.articles.es, undefined)
+  assert.throws(() => launchSettings({ VITE_SPONSOR_ARTICLES: valid }))
+  for (const invalid of [
+    'invalid',
+    '{}',
+    'null',
+    JSON.stringify({ xx: article }),
+    JSON.stringify({ constructor: article }),
+    ...[
+      { title: '' },
+      { level: 'A3' },
+      { paragraphs: [] },
+      { paragraphs: ['<img src="test">'] },
+      { translations: { xx: ['Not supported'] } },
+      { translations: { en: ['One', 'Two'] } },
+      { translations: { es: ['Original'] } },
+      { translations: { en: [' '] } },
+      { script: 'track' },
+    ].map((override) => JSON.stringify({ es: { ...article, ...override } })),
+  ])
+    assert.throws(() => configure(invalid), /VITE_SPONSOR_ARTICLES/)
+})
+
 test('asset policy trusts the build bootstrap and selected Auth origin', () => {
   const html = '<script>first()</script><script src="/bundle.js"></script><script>second()</script>'
   const headers = assetHeaders(html, 'https://auth.example.test/db/auth')

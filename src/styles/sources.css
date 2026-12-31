@@ -17,7 +17,8 @@
 .source-pick,
 .source-state,
 .card-foot,
-.topic-box > div,
+.topic-box fieldset > div,
+.topic-intro,
 .topic-box button,
 .source-toast,
 .source-toast button {
@@ -118,6 +119,7 @@ a.credit-link:hover .credit-title {
 }
 .source-tools {
   gap: 18px;
+  flex-wrap: wrap;
   color: var(--muted);
   min-height: 34px;
   font-size: 12px;
@@ -135,11 +137,17 @@ a.credit-link:hover .credit-title {
 .shelf-actions {
   margin-left: auto;
   gap: 14px;
+  min-width: 0;
 }
 .swap-action,
+.extra-action,
 .hidden-toggle {
   font-weight: 500;
   color: var(--accent);
+}
+.source-tools .extra-action {
+  padding-inline: 9px;
+  background: var(--tint);
 }
 .swap-action:disabled {
   opacity: 0.55;
@@ -258,10 +266,13 @@ a.credit-link:hover .credit-title {
 .source-state {
   font-size: 11px;
   gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--muted);
 }
 .source-state::before {
   content: '';
+  flex-shrink: 0;
   height: 5px;
   width: 5px;
   background: var(--metal);
@@ -276,6 +287,9 @@ a.credit-link:hover .credit-title {
   box-shadow: 0 0 0 1px currentColor;
 }
 .topic-box {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
   margin: 7px 0 10px;
   padding: 13px;
   border: 1px solid var(--border);
@@ -283,10 +297,34 @@ a.credit-link:hover .credit-title {
   font-size: 12px;
   color: var(--muted);
 }
-.topic-box > div {
+.topic-intro,
+.topic-box > p {
+  grid-column: 1 / -1;
+}
+.topic-intro {
+  justify-content: space-between;
+  gap: 8px;
+}
+.topic-box .topic-intro button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.topic-box fieldset {
+  min-width: 0;
+}
+.topic-box fieldset legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.topic-box fieldset > div {
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 .topic-box button {
   gap: 5px;
@@ -297,6 +335,9 @@ a.credit-link:hover .credit-title {
 }
 .topic-box button[aria-pressed='true'] {
   background: var(--tint);
+  border-color: var(--metal);
+}
+.topic-box button:hover {
   border-color: var(--metal);
 }
 .source-toast {
@@ -432,6 +473,15 @@ a.credit-link:hover .credit-title {
   }
   .shelf-actions {
     gap: 9px;
+  }
+  .reader .shelf-actions {
+    flex: 1;
+    justify-content: space-between;
+    margin-top: 6px;
+  }
+  .reader .shelf-actions > button {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .source-shelf {
     margin-bottom: 5px;

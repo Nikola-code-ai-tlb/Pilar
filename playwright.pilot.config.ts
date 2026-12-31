@@ -32,6 +32,17 @@ export default defineConfig({
       VITE_SPONSOR_NAME: 'Sample Press',
       VITE_SPONSOR_MESSAGE: 'Bilingual stories for language learners.',
       VITE_SPONSOR_URL: 'https://sponsor.example.test/books',
+      VITE_SPONSOR_ARTICLES: JSON.stringify({
+        ru: {
+          title: 'По дороге в библиотеку',
+          level: 'A2',
+          paragraphs: ['Вчера Лена взяла две книги.', 'Сегодня она читает их в парке.'],
+          translations: {
+            en: ['Yesterday Lena borrowed two books.', 'Today she is reading them in the park.'],
+            es: ['Ayer Lena tomó prestados dos libros.', 'Hoy los lee en el parque.'],
+          },
+        },
+      }),
     },
   },
 })

@@ -65,6 +65,35 @@ const test = connected.extend<{ billing: Billing }>({
 })
 
 test.describe('@membership', () => {
+  test('a fifth request offers Plus without opening checkout, paid members see only reset time', async ({
+    page,
+    billing,
+  }) => {
+    let used = 4
+    await page.route('**/api/allowance', (route) =>
+      route.fulfill({
+        json: { used, limit: used === 10 ? 10 : 5, upgrade: used === 5 },
+      }),
+    )
+    await page.route('**/api/extra', (route) => {
+      expect(route.request().postDataJSON().lesson_id).toBe('demo-1')
+      used++
+      return route.fulfill({ status: 503, json: { error: 'Cannot prepare the requested lesson.' } })
+    })
+    await page.goto('/?reader=1')
+    const request = page.getByRole('button', { name: 'Extra lesson', exact: true })
+    await request.click()
+    await expect(page.getByRole('dialog')).toContainText('4 requests used')
+    await page.getByRole('button', { name: 'Create extra lesson' }).click()
+    await page.getByRole('button', { name: /Get 10 a day/ }).click()
+    await expect(page.getByRole('button', { name: upgradeButton })).toBeVisible()
+    expect(billing.posts).toEqual([])
+    await page.keyboard.press('Escape')
+    used = 10
+    await request.click()
+    await expect(page.getByRole('dialog')).toContainText('All 10 daily requests used')
+    await expect(page.getByRole('button', { name: /Get 10 a day/ })).toHaveCount(0)
+  })
   test('Plus opens membership after Google sign-in without starting a payment', async ({
     page,
     pilot,

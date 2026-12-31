@@ -43,8 +43,9 @@ function Privacy() {
         <h2>On this device</h2>
         <p>
           Pilar uses your browser’s local storage for sample progress, saved words, writing and preferences
-          like dark mode. Sample work stays separate when you sign in. Anyone using the same browser profile
-          can open it. Clear Pilar’s site data in your browser to remove it.
+          like dark mode, site language and translation choices. Sample work stays separate when you sign in.
+          Anyone using the same browser profile can open it. Clear Pilar’s site data in your browser to remove
+          it.
         </p>
         <p>Invitations share a public sample in your chosen language. Your library stays private.</p>
         {launch.billing && (
@@ -82,6 +83,21 @@ function Privacy() {
           stay in your history, even after a swap.
         </p>
         <p>
+          If you request another translation, Cloudflare Workers AI translates the lesson title, words and
+          sentences. Pilar saves the translations in Neon and counts these requests separately from lessons.
+        </p>
+        <p>
+          Pilar fetches article images on its servers. If there is no usable image, Cloudflare Workers AI can
+          illustrate the topic using your lesson titles. Pilar keeps the image in private Cloudflare R2
+          storage. Word illustrations come from Pilar’s own library.
+        </p>
+        <p>
+          If you leave AI grading on in Practice, Cloudflare Workers AI receives the adapted passage,
+          questions, answers, language settings and any writing you submit. Leave out personal details. Pilar
+          stores feedback with your quiz result and counts review requests separately from lessons. You can
+          turn grading off before completing a lesson.
+        </p>
+        <p>
           For narration and word timings, Pilar may send the adapted reading and its language to ElevenLabs.
           This can include material you added to a lesson. ElevenLabs may retain the text and audio under its{' '}
           <a href="https://elevenlabs.io/privacy" rel="noreferrer">
@@ -102,13 +118,13 @@ function Privacy() {
         <p>
           Sign in, open <strong>Profile &amp; settings</strong> and choose <strong>Manage my data</strong>.
           Choose <strong>Download learning data</strong> for a JSON file with your tracks, released lessons,
-          saved words, writing and quiz results. Audio files are excluded.
+          saved words, writing and quiz results. Audio and image files are excluded.
         </p>
         <p>
           To delete your account, choose <strong>Request account deletion</strong> and confirm. We review
           requests manually. You can cancel there until processing begins. Removing your account deletes your
-          library and queues its recordings for separate removal. Clearing your browser or signing out leaves
-          your account intact.
+          library and queues its recordings and images for separate removal. Clearing your browser or signing
+          out leaves your account intact.
         </p>
       </section>
       {launch.billing && (
@@ -146,8 +162,9 @@ function Privacy() {
           )}
           {launch.sponsor && (
             <p>
-              Everyone sees the same sponsor. Pilar saves your choice to hide it on this device. Following the
-              link takes you to the sponsor’s site.
+              Everyone sees the same sponsor. Pilar saves your choice to hide it on this device. If a
+              sponsored article is available in your lesson language, you can choose to read it here. Opening
+              it sends no information to the sponsor. Choosing the sponsor’s name takes you to their site.
             </p>
           )}
         </section>

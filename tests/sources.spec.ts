@@ -138,3 +138,64 @@ test('onboarding selects a first source without changing the sample track', asyn
   await page.getByText('History & Archaeology · Sample').click()
   await expect(page.getByRole('article', { name: 'BBC News' })).toContainText('Active')
 })
+
+test('sport filters surface matching publishers and the football sample opens offline', async ({ page }) => {
+  const shelf = page.getByRole('region', { name: 'Reading sources' })
+  await shelf.getByRole('button', { name: 'Topics' }).click()
+  await shelf.getByRole('button', { name: 'Football', exact: true }).click()
+  await expect(shelf.getByRole('article').first()).toContainText('BBC Sport')
+  await expect(shelf.getByRole('article').nth(1)).toContainText('ESPN')
+  await shelf.getByRole('button', { name: 'Read from BBC Sport' }).click()
+  await expect(page.locator('.credit')).toContainText('BBC Sport')
+  await expect(page.locator('h1')).toHaveText('Финал в Катаре')
+  await expect(page.locator('.lesson-hero .accent')).toHaveText('Football')
+  await page.reload()
+  await shelf.getByRole('button', { name: 'Topics (1)' }).click()
+  await shelf.getByRole('button', { name: 'Clear all' }).click()
+  await shelf.getByRole('button', { name: 'US News', exact: true }).click()
+  await expect(shelf.getByRole('article').first()).toContainText('Sky News')
+})
+
+test('custom text offers an example and enforces readable length before a request', async ({ page }) => {
+  await page.getByRole('button', { name: /Paste article URL/i }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('4,096')
+  await dialog.getByRole('button', { name: 'Custom text' }).click()
+  const submit = dialog.getByText('Create lesson')
+  const passage = dialog.getByLabel('Article text')
+  await expect(submit).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Use this example' }).click()
+  await expect(submit).toBeEnabled()
+  for (const invalid of [
+    'x'.repeat(50001),
+    ' '.repeat(22),
+    '1'.repeat(25),
+    'a     short      phrase',
+    'https://example.org/story',
+  ]) {
+    await passage.fill(invalid)
+    await expect(submit).toBeDisabled()
+  }
+  await passage.fill('A'.repeat(20))
+  await expect(submit).toBeEnabled()
+})
+
+test('learning path suggests a relevant goal and respects a personal one', async ({ page }) => {
+  await page.getByRole('button', { name: /Language tracks/ }).click()
+  await page.getByText('New track').click()
+  await page.getByText('Continue').click()
+  const dialog = page.getByRole('dialog')
+  const path = dialog.getByLabel('Learning path')
+  const goal = dialog.getByLabel('What will you be able to do?')
+  await path.selectOption('Tennis')
+  await expect(goal).toHaveValue(/Tennis/)
+  await expect(dialog).toContainText('500 characters')
+  await goal.fill('Read B1 business stories.')
+  await path.selectOption('Business')
+  await expect(goal).toHaveValue('Read B1 business stories.')
+  await dialog.getByRole('button', { name: 'Topics (1)' }).click()
+  await expect(dialog.getByRole('button', { name: 'Business', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})

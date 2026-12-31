@@ -155,6 +155,9 @@ export const test = base.extend<{ pilot: Pilot }>({
               json: { track: activeTrack, lesson: { ...lessons[0], track_id: activeTrack.id } },
             })
           }
+          if (method === 'GET' && pathname === '/api/allowance') {
+            return route.fulfill({ json: { used: 1, limit: 5, upgrade: false } })
+          }
           if (method === 'GET' && pathname === '/api/state') {
             const existing = state.account === 'existing'
             return route.fulfill({

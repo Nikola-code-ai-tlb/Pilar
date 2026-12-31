@@ -68,9 +68,17 @@ begin
     perform pilar.publish_drum(learner,pending);
     raise exception 'A precomputed edition no longer matching the topic was accepted';
   exception when sqlstate 'PT409' then null; end;
-  perform pilar.set_source_preferences(learner,course,'{"acropolis":"hidden","smithsonian":"hidden",
-    "sciencedaily":"hidden","bbc":"hidden","unesco":"hidden","guardian":"hidden","gutenberg":"hidden"}','{}');
+  perform pilar.set_source_preferences(learner,course,(
+    select jsonb_object_agg(id, 'hidden'::text) from unnest(pilar.automatic_sources('{}','{}')) as ids(id)
+  ),'{}');
   assert not exists(select from pilar.claim_next_track());
+  perform pilar.set_source_preferences(learner,course,'{"bbc_sport":"prioritized","espn":"hidden"}',array['Football']);
+  update pilar.tracks set next_delivery=schedule where id=course;
+  perform pilar.publish_drum(learner,pending || '{"connector_id":"bbc_sport","source_topic":"Football"}'::jsonb);
+  response := pilar.set_source_preferences(learner,course,'{}',array['Tennis']);
+  assert response->'discarded' = jsonb_build_array(pending_id);
+  assert not exists(select from pilar.lessons where id = pending_id);
+  update pilar.tracks set next_delivery=now()+interval '15 minutes' where id=course;
   perform pilar.set_source_preferences(learner,course,'{"bbc":"active"}',array['World News']);
   assert exists(select from pilar.claim_next_track() where id=course);
   assert not exists(select from pilar.claim_next_track());

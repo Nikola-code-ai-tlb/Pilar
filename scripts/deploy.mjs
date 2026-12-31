@@ -133,6 +133,7 @@ function buildBeta(endpoint) {
     VITE_SPONSOR_NAME: '',
     VITE_SPONSOR_MESSAGE: '',
     VITE_SPONSOR_URL: '',
+    VITE_SPONSOR_ARTICLES: '',
   })
   run(['exec', 'node', 'scripts/check-shell.mjs', '--email-only'])
 }

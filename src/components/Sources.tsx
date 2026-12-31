@@ -1,8 +1,10 @@
+import { useSite } from '../site'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Atom,
   BookOpenText,
+  ChartNoAxesCombined,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -12,14 +14,25 @@ import {
   LoaderCircle,
   Newspaper,
   Plus,
+  Radio,
   RefreshCw,
+  Rocket,
   SlidersHorizontal,
   Telescope,
   ThumbsDown,
   ThumbsUp,
+  Trophy,
   Undo2,
 } from 'lucide-react'
-import { connectors, topics, type ConnectorId, type Lesson, type SourceState, type Track } from '../model'
+import {
+  connectors,
+  topicGroups,
+  type ConnectorId,
+  type Lesson,
+  type SourceState,
+  type Topic,
+  type Track,
+} from '../model'
 import type { Override, Settings } from '../library'
 import { Modal, ErrorLine } from './Common'
 
@@ -29,18 +42,30 @@ const icons = {
   smithsonian: Telescope,
   sciencedaily: Atom,
   bbc: Newspaper,
+  bbc_sport: Trophy,
+  espn: Trophy,
+  sky: Radio,
+  nasa: Rocket,
+  cnbc: ChartNoAxesCombined,
+  aljazeera: Globe2,
   guardian: Newspaper,
   gutenberg: BookOpenText,
   custom: Plus,
 }
-const categories = {
+const categories: Partial<Record<Topic, string>> = {
   'History & Archaeology': 'History',
   'Science & Nature': 'Science',
   'Everyday Culture': 'Culture',
   'World News': 'News',
-  Geography: 'Geography',
-  Literature: 'Literature',
   Technology: 'Tech',
+}
+
+function topicLabel(topics: readonly Topic[], translate: (topic: Topic) => string) {
+  const top = topics.slice(0, 2).map((topic) => {
+    const name = translate(topic)
+    return name === topic ? categories[topic] || topic : name
+  })
+  return top.join(' · ') + (topics.length > 2 ? ' +' + (topics.length - 2) : '')
 }
 
 export function useSources(track: Track, save: (settings: Settings) => void) {
@@ -74,17 +99,18 @@ export function useSources(track: Track, save: (settings: Settings) => void) {
 }
 export type Sources = ReturnType<typeof useSources>
 type Choose = (choice: Override) => void
-const like = 'Show more lessons from this source'
-const hide = "Don't use this source"
 
 function Feedback({ id, sources }: { id: ConnectorId; sources: Sources }) {
+  const { t } = useSite()
+  const like = t('Show more lessons from this source')
+  const hide = t("Don't use this source")
   const { set, status } = sources
   const state = status(id)
   if (state === 'hidden')
     return (
       <button type="button" className="restore" onClick={() => set(id, 'active')}>
         <Undo2 size={14} />
-        Restore
+        {t('Restore')}
       </button>
     )
   const liked = state === 'prioritized'
@@ -147,29 +173,31 @@ export function SourceShelf({
   choose,
   first,
   swap,
+  extra,
 }: {
   compact?: boolean
   sources: Sources
   choose: Choose
   first?: Override
   swap?: () => void
+  extra?: () => void
 }) {
+  const { t } = useSite()
   const row = useRef<HTMLDivElement>(null)
   const [expanded, expand] = useState(false)
   const { settings, hidden, setHidden, status, filter, showFilter } = sources
   const tags = settings.topic_tags
+  const matches = (c: (typeof connectors)[number]) => c.tags.some((t) => tags.includes(t))
   const muted = connectors.filter((c) => status(c.id) === 'hidden')
   const visible = connectors.filter((c) => (hidden ? status(c.id) === 'hidden' : status(c.id) !== 'hidden'))
   const list = visible.sort(
     (a, b) =>
+      Number(matches(b)) - Number(matches(a)) ||
       Number(status(b.id) === 'prioritized') - Number(status(a.id) === 'prioritized') ||
       Number(b.id === 'custom') - Number(a.id === 'custom'),
   )
   const eligible = connectors.some(
-    (c) =>
-      c.id !== 'custom' &&
-      status(c.id) !== 'hidden' &&
-      (!tags.length || c.tags.some((t) => tags.includes(t))),
+    (c) => c.id !== 'custom' && status(c.id) !== 'hidden' && (!tags.length || matches(c)),
   )
   useEffect(() => {
     if (!muted.length) setHidden(false)
@@ -189,15 +217,23 @@ export function SourceShelf({
       behavior: 'smooth',
     })
   }
+  const topicButton = (
+    <button type="button" onClick={() => showFilter(!filter)} aria-expanded={filter}>
+      <SlidersHorizontal size={15} />
+      {t('Topics')}
+      {tags.length > 0 ? ' (' + tags.length + ')' : ''}
+    </button>
+  )
   return (
     <section className="source-shelf" aria-label="Reading sources">
       {compact && (
         <div className="source-shortcuts">
           <button type="button" onClick={() => expand(!expanded)} aria-expanded={expanded}>
             <SlidersHorizontal size={16} />
-            Sources
+            {t('Sources')}
             <ChevronDown size={16} />
           </button>
+          {expanded && topicButton}
           {!expanded && status('custom') !== 'hidden' && (
             <button
               type="button"
@@ -205,7 +241,7 @@ export function SourceShelf({
               onClick={() => choose({ connector_id: 'custom' })}
             >
               <Plus size={16} />
-              Paste article
+              {t('Paste article')}
             </button>
           )}
         </div>
@@ -217,11 +253,8 @@ export function SourceShelf({
       )}
       <div hidden={compact && !expanded}>
         <div className="source-tools">
-          {!compact && <h2 className="overline">Sources</h2>}
-          <button type="button" onClick={() => showFilter(!filter)} aria-expanded={filter}>
-            <SlidersHorizontal size={15} />
-            Topics{tags.length > 0 ? ' (' + tags.length + ')' : ''}
-          </button>
+          {!compact && <h2 className="overline">{t('Sources')}</h2>}
+          {!compact && topicButton}
           {muted.length > 0 && (
             <button
               type="button"
@@ -229,14 +262,20 @@ export function SourceShelf({
               aria-pressed={hidden}
               onClick={() => setHidden(!hidden)}
             >
-              {hidden ? 'Show active sources' : 'Show hidden sources'}
+              {t(hidden ? 'Show active sources' : 'Show hidden sources')}
             </button>
           )}
           <div className="shelf-actions">
+            {extra && (
+              <button type="button" className="extra-action" onClick={extra}>
+                <Plus size={15} />
+                {t('Extra lesson')}
+              </button>
+            )}
             {swap && (
               <button type="button" className="swap-action" onClick={swap} disabled={!eligible}>
                 <RefreshCw size={15} />
-                Swap source
+                {t('Swap source')}
               </button>
             )}
             <div className="scroll-cards">
@@ -251,34 +290,52 @@ export function SourceShelf({
         </div>
         {filter && (
           <div className="topic-box">
-            <p>Choose topics for daily lessons. Leave all unselected to favor your learning path.</p>
-            <div>
-              {topics.map((t) => (
-                <button
-                  type="button"
-                  key={t}
-                  aria-pressed={tags.includes(t)}
-                  onClick={() =>
-                    sources.save({
-                      ...settings,
-                      topic_tags: tags.includes(t) ? tags.filter((v) => v !== t) : [...tags, t],
-                    })
-                  }
-                >
-                  {tags.includes(t) && <Check size={14} />}
-                  {t}
+            <div className="topic-intro">
+              <p>{t('Pick topics for daily lessons or leave all clear to favor your learning path.')}</p>
+              {tags.length > 0 && (
+                <button type="button" onClick={() => sources.save({ ...settings, topic_tags: [] })}>
+                  {t('Clear all')}
                 </button>
-              ))}
+              )}
             </div>
+            {Object.entries(topicGroups).map(([label, group]) => (
+              <fieldset key={label}>
+                <legend>{t(label as keyof typeof topicGroups)}</legend>
+                <div>
+                  {group.map((topic) => (
+                    <button
+                      type="button"
+                      key={topic}
+                      aria-pressed={tags.includes(topic)}
+                      onClick={() =>
+                        sources.save({
+                          ...settings,
+                          topic_tags: tags.includes(topic)
+                            ? tags.filter((v) => v !== topic)
+                            : [...tags, topic],
+                        })
+                      }
+                    >
+                      {tags.includes(topic) && <Check size={14} />}
+                      {t(topic)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+            {tags.length > 0 && (
+              <p>{t('Matching sources come first. Pick another source for a one-time change.')}</p>
+            )}
           </div>
         )}
-        <div className="source-row" ref={row} key={String(hidden)}>
+        <div className="source-row" ref={row} key={String(hidden) + tags.join()}>
           {list.map((c) => {
             const Icon = icons[c.id]
             const state = status(c.id)
             const custom = c.id === 'custom'
+            const selectedTopics = c.tags.filter((t) => tags.includes(t))
             const chosen = first && (first.connector_id === c.id || (!!first.custom && custom))
-            const title = custom ? 'Paste article' : c.title
+            const title = custom ? t('Paste article') : c.title
             return (
               <article
                 aria-label={c.title}
@@ -294,8 +351,12 @@ export function SourceShelf({
                   onClick={() => choose({ connector_id: c.id })}
                   title={
                     custom
-                      ? 'Paste Article URL / Custom Text'
-                      : (first ? 'Use for first lesson · ' : 'Swap source · ') + title
+                      ? t('Paste article') + ' · ' + t('URL or custom text')
+                      : t(first ? 'Use for first lesson' : 'Swap source') +
+                        ' · ' +
+                        title +
+                        ' · ' +
+                        c.tags.map((tag) => t(tag)).join(', ')
                   }
                 >
                   <span className="publisher-mark">{chosen ? <Check /> : <Icon />}</span>
@@ -305,12 +366,16 @@ export function SourceShelf({
                       {title}
                     </b>
                     <span>
-                      {custom ? 'URL or custom text' : c.tags.map((t) => categories[t]).join(' · ')}
+                      {custom
+                        ? t('URL or custom text')
+                        : topicLabel(selectedTopics.length ? selectedTopics : c.tags, t)}
                     </span>
                   </span>
                 </button>
                 <div className="card-foot">
-                  <span className="source-state">{state[0].toUpperCase() + state.slice(1)}</span>
+                  <span className="source-state">
+                    {t(state === 'active' ? 'Active' : state === 'hidden' ? 'Hidden' : 'Prioritized')}
+                  </span>
                   <Feedback id={c.id} sources={sources} />
                 </div>
               </article>
@@ -324,85 +389,141 @@ export function SourceShelf({
 
 export function CustomSource({
   initial,
+  notice,
   submit,
   close,
   busy,
   error,
 }: {
   initial?: Override
+  notice?: React.ReactNode
   submit: Choose
   close: () => void
   busy: boolean
   error: string
 }) {
+  const { t } = useSite()
+  const sampleText = t('Our team scored twice in the last minute. The crowd stood up and cheered.')
   const [text, setText] = useState(initial?.custom?.text || '')
   const [url, setURL] = useState(initial?.custom?.url || '')
   const [mode, setMode] = useState(text ? 'text' : 'url')
   const raw = mode === 'text'
+  const passage = text
+    .replace(/\s+/g, ' ')
+    .replace(/[\p{Cc}\u200b\uFEFF]/gu, '')
+    .trim()
+  const linkOnly = /^https?:\/\/\S+$/i.test(passage)
+  const valid = raw
+    ? !linkOnly && passage.length >= 20 && text.trim().length <= 50000 && /\p{L}/u.test(passage)
+    : !!url.trim()
+  const [lastRequest, setLastRequest] = useState('')
+  const current = raw ? text : url
   return (
-    <Modal title="Paste an article" caption="Single lesson" close={close}>
+    <Modal title={t('Paste an article')} caption={t('Single lesson')} close={close}>
       <form
         className="flow"
         onSubmit={(e) => {
           e.preventDefault()
           e.stopPropagation()
+          if (!valid || busy) return
+          setLastRequest(current)
           submit({ custom: raw ? { text: text.trim() } : { url: url.trim() } })
         }}
       >
         <div className="levels">
           <button disabled={busy} type="button" aria-pressed={!raw} onClick={() => setMode('url')}>
-            Article URL
+            {t('Article URL')}
           </button>
           <button disabled={busy} type="button" aria-pressed={raw} onClick={() => setMode('text')}>
-            Custom text
+            {t('Custom text')}
           </button>
         </div>
         {raw ? (
-          <label>
-            Article text
-            <textarea
-              autoFocus
-              required
-              disabled={busy}
-              rows={7}
-              value={text}
-              maxLength={50000}
-              minLength={20}
-              placeholder="Paste at least 20 characters…"
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
+          <div>
+            <label>
+              {t('Article text')}
+              <textarea
+                autoFocus
+                required
+                aria-describedby="source-help source-count"
+                disabled={busy}
+                rows={5}
+                value={text}
+                placeholder={sampleText}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </label>
+            <small id="source-count">
+              {text.trim().length.toLocaleString('en-US')} / 50,000 {t('characters')} · {t('Minimum 20')}
+            </small>
+            <small id="source-help">
+              {t(
+                'Paste a passage or write a few sentences. Put key details first. A topic or question alone won’t start a web search.',
+              )}
+            </small>
+            {text && !valid && (
+              <small role="status">
+                {t(
+                  linkOnly
+                    ? 'Switch to Article URL to use a link.'
+                    : text.trim().length > 50000
+                      ? 'Shorten the passage to 50,000 characters or fewer.'
+                      : 'Include at least 20 characters of readable text. Repeated spaces count once.',
+                )}
+              </small>
+            )}
+            {!text && (
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy}
+                onClick={() => setText(sampleText)}
+              >
+                {t('Use this example')}
+              </button>
+            )}
+          </div>
         ) : (
-          <label>
-            Public article URL
-            <input
-              autoFocus
-              disabled={busy}
-              type="url"
-              required
-              pattern="https?://.+"
-              maxLength={4096}
-              placeholder="https://…"
-              value={url}
-              onChange={(e) => setURL(e.target.value)}
-            />
-          </label>
+          <div>
+            <label>
+              {t('Public article URL')}
+              <input
+                autoFocus
+                disabled={busy}
+                type="url"
+                aria-describedby="source-help"
+                required
+                pattern="[hH][tT][tT][pP][sS]?://.+"
+                maxLength={4096}
+                placeholder="https://science.nasa.gov/moon/facts/"
+                value={url}
+                onChange={(e) => setURL(e.target.value)}
+              />
+            </label>
+            <small id="source-help">
+              {t(
+                'Paste one public HTTP or HTTPS link up to 4,096 characters. For PDFs, videos or articles behind a login, use Custom text.',
+              )}
+            </small>
+          </div>
         )}
         <small>
-          Use only text you can share. AI processes an excerpt, and the lesson can retain your link or part of
-          the text. Leave out private details.
+          {t(
+            'AI adapts an excerpt for one lesson and may save the link or part of the text. Only share material you can use and leave out private details.',
+          )}
         </small>
-        <ErrorLine error={error} />
-        <button className="primary" disabled={busy || (raw ? text.trim().length < 20 : !url.trim())}>
+        {notice}
+        <ErrorLine error={lastRequest === current ? error : ''} />
+        <button className="primary" disabled={busy || !valid}>
           {busy ? (
             <>
               <LoaderCircle className="spinning" />
-              Preparing lesson…
+              {t('Preparing lesson…')}
             </>
           ) : initial ? (
-            'Use for first lesson'
+            t('Use for first lesson')
           ) : (
-            'Create lesson'
+            t('Create lesson')
           )}
         </button>
       </form>

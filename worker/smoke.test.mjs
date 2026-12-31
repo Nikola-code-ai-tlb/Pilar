@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { mockDatabase } from '../neon/tests/mock.mjs'
@@ -134,6 +135,7 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
       .sign(privateKey)
   const token = await sign(user)
   const sounds = new Map()
+  const cover = await readFile('public/heroes/history.webp')
   const sample = 'Это старый город. Здесь есть большой красивый храм.'
   const draft = {
     title: 'Город',
@@ -179,7 +181,8 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
     SPEECH_URL: 'https://speech.example.invalid/',
     SPEECH_SECRET: 'test-secret',
     AI: {
-      run: async (_, options) => {
+      run: async (model, options) => {
+        if (model === '@cf/black-forest-labs/flux-1-schnell') return { image: cover.toString('base64') }
         assert.ok(!Object.hasOwn(options, 'response_format'))
         const data = JSON.parse(options.messages[1].content)
         if (data.sourceText)
@@ -201,7 +204,8 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
     },
     AUDIO: {
       put: (id, file) => sounds.set(id, file),
-      get: (id) => (sounds.has(id) ? { body: sounds.get(id) } : null),
+      get: (id) =>
+        sounds.has(id) ? { body: sounds.get(id), httpMetadata: { contentType: 'image/webp' } } : null,
       delete: (ids) => ids.forEach((id) => sounds.delete(id)),
     },
   }
@@ -303,7 +307,27 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
   assert.equal(new URL(edition.source_url).hostname, 'www.smithsonianmag.com')
   assert.equal(edition.sentence_translations.en['Это старый город.'], 'en sentence')
   assert.equal(edition.sentence_translations.sr['Это старый город.'], 'sr sentence')
-  assert.equal(sounds.size, 2)
+  const translation = { language: 'fr', lesson_id: original }
+  assert.equal((await api('translation', { ...translation, language: 'ru' })).status, 400)
+  assert.equal((await api('translation', { ...translation, language: 'bad' })).status, 400)
+  assert.equal((await api('translation', { ...translation, lesson_id: crypto.randomUUID() })).status, 404)
+  assert.equal((await api('translation', translation)).status, 200)
+  assert.equal((await api('translation', translation)).status, 200)
+  const translated = await currentLesson()
+  assert.equal(translated.title_translations.fr, 'fr sentence')
+  assert.equal(translated.sentence_translations.fr['Это старый город.'], 'fr sentence')
+  assert.deepEqual(translated.word_translations.sr, edition.word_translations.sr)
+  assert.equal(translated.word_translations.fr.length, edition.words.length)
+  assert.equal((await db.query('select attempts from pilar.translation_usage')).rows[0].attempts, 1)
+  await db.exec('update pilar.translation_usage set attempts=20')
+  assert.equal((await api('translation', { ...translation, language: 'de' })).status, 429)
+  assert.deepEqual(await (await api('allowance')).json(), { used: 1, limit: 5, upgrade: false })
+  assert.equal(sounds.size, 3)
+  assert.equal(edition.artwork, 'generated')
+  const picture = await api('artwork/' + original)
+  assert.equal(picture.headers.get('Content-Type'), 'image/webp')
+  assert.equal(picture.headers.get('Vary'), 'Authorization')
+  assert.deepEqual(Buffer.from(await picture.arrayBuffer()), cover)
   assert.equal(edition.audio.native.starts.length, 8)
   assert.equal(await (await api('audio/' + edition.id + '/slow')).text(), 'wav')
   await api('dictionary', {
@@ -324,6 +348,43 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
   const [score] = (await library()).history
   assert.equal(score.comprehension_score, 2)
   assert.deepEqual(score.missed_grammar, ['adjective'])
+  assert.equal(score.review, undefined)
+  const grading = {
+    review: true,
+    entry: { ...score, comprehension_score: 3, review: { reading: 'Forged' } },
+  }
+  const generator = env.AI
+  const reviews = []
+  env.AI = {
+    async run(_, { messages }) {
+      reviews.push(messages)
+      return 'READING | 2 | Review the adjective красивый.\nWRITING | 1 | 1 | 2 | Try a full sentence.\nREVISION | Это город.'
+    },
+  }
+  assert.equal((await api('history', { ...grading, entry: { ...score, answers: [] } })).status, 400)
+  assert.equal(
+    (await api('history', { ...grading, entry: { ...score, lesson_id: crypto.randomUUID() } })).status,
+    404,
+  )
+  const graded = await (await api('history', grading)).json()
+  assert.equal(graded.entry.comprehension_score, 2)
+  assert.equal(graded.entry.review.reading, 'Review the adjective красивый.')
+  assert.equal(graded.entry.review.writing.task, 1)
+  assert.deepEqual((await library()).history, [graded.entry])
+  await db.exec('update pilar.practice_usage set attempts = 20')
+  const capped = await (await api('history', grading)).json()
+  assert.deepEqual(capped.entry.review, { issue: 'limit' })
+  assert.equal(capped.entry.writing, score.writing)
+  assert.equal(reviews.length, 1)
+  await db.exec('update pilar.practice_usage set utc_day = utc_day - 1')
+  env.AI = { run: async () => 'Malformed' }
+  const unavailable = await (await api('history', grading)).json()
+  assert.deepEqual(unavailable.entry.review, { issue: 'unavailable' })
+  assert.deepEqual((await library()).history, [unavailable.entry])
+  const skipped = await (await api('history', { ...grading, review: false })).json()
+  assert.equal(skipped.entry.review, undefined)
+  assert.equal((await library()).history[0].review, undefined)
+  env.AI = generator
   const source_preferences = Object.fromEntries(
     connectors.map((c) => [
       c.id,
@@ -378,6 +439,8 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
   const articleCount = articles.length
   const exhausted = await api('swap', { lesson_id: earlier })
   assert.equal(exhausted.status, 429)
+  assert.deepEqual(await (await api('allowance')).json(), { used: 5, limit: 5, upgrade: false })
+  assert.equal((await api('extra', { lesson_id: earlier, custom: { text: sample } })).status, 429)
   assert.match((await exhausted.json()).error, /00:00 UTC/)
   assert.equal(articles.length, articleCount)
   assert.equal(sounds.size, count)
@@ -408,14 +471,14 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
     assert.equal(parsed.words.length, lesson.audio.native.starts.length)
   }
 
-  // A pending drum must never be released after pausing. Its two private recordings can be removed.
+  // A paused drum loses both private recordings and its cover.
   await db.exec(`
     update pilar.lessons set date = date - 7;
     update pilar.tracks set next_delivery = now() + interval '15 minutes';
   `)
   const released = new Set(sounds.keys())
   await worker.scheduled({}, env)
-  assert.equal(sounds.size, released.size + 2)
+  assert.equal(sounds.size, released.size + 3)
   assert.equal((await currentLesson()).day, 2)
   const delivery = (paused) => api('delivery', { track_id: track.id, paused })
   assert.equal((await delivery('true')).status, 400)
@@ -429,6 +492,26 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
   assert.deepEqual(new Set(sounds.keys()), released)
   assert.equal((await delivery(false)).status, 200)
   assert.equal((await library()).tracks[0].paused, false)
+
+  await db.exec(
+    'update pilar.generation_usage set utc_day = utc_day - 1, previous_attempt = null, last_attempt = null',
+  )
+  const scheduledAt = async () =>
+    (await db.query('select next_delivery from pilar.tracks')).rows[0].next_delivery
+  const beforeExtra = await scheduledAt()
+  const extra = await api('extra', { lesson_id: edition.id, custom: { text: sample } })
+  assert.equal(extra.status, 200)
+  const bonus = (await extra.json()).lesson
+  assert.equal(bonus.day, edition.day)
+  assert.equal(bonus.extra, true)
+  assert.equal((await currentLesson()).id, edition.id)
+  assert.deepEqual(await scheduledAt(), beforeExtra)
+  assert.deepEqual(
+    (await library()).lessons.find((l) => l.id === bonus.id),
+    bonus,
+  )
+  assert.equal((await api('swap', { lesson_id: bonus.id })).status, 409)
+  assert.deepEqual(await (await api('allowance')).json(), { used: 1, limit: 5, upgrade: false })
 
   // An existing lesson switches to its staged recording only when its new metadata is released.
   const upgrade = 'audio/' + edition.id + '/elevenlabs'
@@ -448,6 +531,7 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
   await setNarration('/api/' + upgrade)
   const other = crypto.randomUUID()
   await db.query('insert into neon_auth."user" values ($1)', [other])
+  assert.equal((await api('artwork/' + original, undefined, await sign(other))).status, 404)
   assert.equal((await api(upgrade, undefined, await sign(other))).status, 404)
   assert.equal((await worker.fetch(new Request('https://app.invalid/api/' + upgrade), env)).status, 401)
   const playback = await api(upgrade)
@@ -459,6 +543,7 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
     edition.id,
   ])
   assert.equal((await api(upgrade)).status, 404)
+  assert.equal((await api('artwork/' + edition.id)).status, 404)
   await db.query('delete from neon_auth."user" where id=$1', [user])
   assert.equal((await api('state')).status, 403)
   assert.deepEqual((await db.query('select * from pilar.lesson_reports')).rows, [])

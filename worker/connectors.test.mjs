@@ -44,6 +44,44 @@ test('prioritization changes deterministic first-draw weight and hidden is never
   ])
 })
 
+test('sports and regional news use the chosen feed even on a different learning path', async () => {
+  const cases = [
+    ['bbc_sport', 'Tennis', 'https://feeds.bbci.co.uk/sport/tennis/rss.xml', 'www.bbc.co.uk'],
+    ['espn', 'Basketball', 'https://www.espn.com/espn/rss/nba/news?edition=us', 'www.espn.com'],
+    ['sky', 'US News', 'https://feeds.skynews.com/feeds/rss/us.xml', 'news.sky.com'],
+    ['cnbc', 'Business', 'https://www.cnbc.com/id/10001147/device/rss/rss.html', 'www.cnbc.com'],
+    ['nasa', 'Space', 'https://science.nasa.gov/feed/', 'science.nasa.gov'],
+    ['aljazeera', 'World News', 'https://www.aljazeera.com/xml/rss/all.xml', 'www.aljazeera.com'],
+    ['bbc', 'Europe', 'https://feeds.bbci.co.uk/news/world/europe/rss.xml', 'www.bbc.com'],
+    ['guardian', 'Formula 1', 'https://www.theguardian.com/sport/formulaone/rss', 'www.theguardian.com'],
+    [
+      'sciencedaily',
+      'Climate',
+      'https://www.sciencedaily.com/rss/earth_climate/climate.xml',
+      'www.sciencedaily.com',
+    ],
+  ]
+  for (const [connector_id, topic, feed, host] of cases) {
+    const track = { ...science, topic_tags: [topic] }
+    assert.ok(orderedConnectors(track).includes(connector_id), topic)
+    const requested = []
+    const url = 'https://' + host + '/latest'
+    const result = await selectArticle(track, [], 70, { connector_id }, async (target) => {
+      requested.push(target)
+      if (target === url) return page()
+      return new Response(
+        '<rss><channel><item><title>Story</title><link>' + url + '</link></item></channel></rss>',
+      )
+    })
+    assert.deepEqual(requested, [feed, url])
+    assert.equal(result.topic, topic)
+    assert.equal(result.connector_id, connector_id)
+    assert.equal(result.sourceUrl, url)
+  }
+  const sports = { ...science, topic_tags: ['Football'], source_preferences: { guardian: 'hidden' } }
+  assert.deepEqual(orderedConnectors(sports).sort(), ['bbc_sport', 'espn'])
+})
+
 test('no matching or explicitly hidden sources fail before contacting the network', async () => {
   const blocked = {
     ...science,
@@ -124,7 +162,12 @@ test('article extraction strips chrome, filters ads, and keeps complete sentence
 })
 
 test('guest connectors include exact word lookups, sentence translations, cloze and practice data', () => {
-  assert.deepEqual(sourceSamples.map((s) => s.connector_id).sort(), ['bbc', 'gutenberg', 'sciencedaily'])
+  assert.deepEqual(sourceSamples.map((s) => s.connector_id).sort(), [
+    'bbc',
+    'bbc_sport',
+    'gutenberg',
+    'sciencedaily',
+  ])
   for (const lesson of sourceSamples) {
     const tokens = lesson.paragraphs.flatMap((p) => p.text.match(wordPattern))
     assert.deepEqual(

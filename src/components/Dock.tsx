@@ -1,3 +1,4 @@
+import { useSite } from '../site'
 import { Slider } from 'radix-ui'
 import { Play, Pause, SkipBack, SkipForward, Repeat1 } from 'lucide-react'
 import { Toggle } from './Common'
@@ -14,6 +15,7 @@ export function Dock({
   change: (v: boolean) => void
   hasPhonetics: boolean
 }) {
+  const { t } = useSite()
   const { duration, ready, playing, loop, speed, peaks, error } = speech
   return (
     <div className="dock-wrap">
@@ -34,7 +36,7 @@ export function Dock({
           </button>
           <button
             className="play"
-            aria-label={playing ? 'Pause' : 'Play'}
+            aria-label={playing ? t('Pause') : t('Play')}
             disabled={!ready}
             onClick={speech.toggle}
           >
@@ -104,7 +106,7 @@ export function Dock({
         {hasPhonetics && (
           <div className="phonetic-control">
             <label>
-              Phonetics <Toggle name="Phonetics" checked={phonetic} change={change} />
+              {t('Phonetics')} <Toggle name={t('Phonetics')} checked={phonetic} change={change} />
             </label>
           </div>
         )}

@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test'
+
+test('article and word comparisons share a selection without changing the site or learning language', async ({
+  page,
+}) => {
+  await page.goto('/?reader=1')
+  const original = page.locator('.paragraph p').first()
+  await expect(original).toContainText('Акрополь')
+  await page.getByRole('button', { name: 'Translation', exact: true }).click()
+  const picker = page.getByLabel('Article language')
+  await picker.selectOption('all')
+  await expect(page.locator('.translation')).toHaveCount(9)
+  await expect(page.locator('.translation [lang=sr]').first()).toContainText('Атине')
+  await page.locator('[data-token-index="1"]').click()
+  await expect(page.getByLabel('Translation language')).toHaveValue('all')
+  await expect(page.locator('.context')).toHaveCount(3)
+  await page.getByLabel('Translation language').selectOption('es')
+  await expect(page.locator('.context')).toHaveText('el centro')
+  await page.keyboard.press('Escape')
+  await expect(picker).toHaveValue('es')
+  await expect(page.locator('.translation')).toHaveCount(3)
+  await expect(page.locator('.translation').first()).toContainText('la antigua Acrópolis')
+  await page.getByLabel('Site language').selectOption('de')
+  await expect(page.getByRole('tab', { name: 'Lesen' })).toBeVisible()
+  await expect(original).toContainText('Акрополь')
+  await page.reload()
+  await page.getByRole('button', { name: 'Übersetzung', exact: true }).click()
+  await expect(page.getByLabel('Artikelsprache')).toHaveValue('es')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+})
+
+test('site language carries over from the homepage to a sample', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Site language').selectOption('es')
+  await expect(page.locator('h1')).toContainText('Aprende un idioma')
+  await page.locator('.intro-hero').getByRole('link', { name: 'Prueba una lección', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Lectura' })).toBeVisible()
+  await expect(page.locator('h1')).toContainText('El Partenón')
+  await page.getByRole('button', { name: 'Traducción', exact: true }).click()
+  await page.getByLabel('Idioma del artículo').selectOption('fr')
+  await expect(page.locator('.translation').first()).toContainText('Même le toit')
+})
+
+test('extra lesson uses a chosen publisher, leaves the current edition in place and reopens from History', async ({
+  page,
+}) => {
+  await page.goto('/?reader=1')
+  await page.getByRole('button', { name: 'Extra lesson', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox').selectOption('sciencedaily')
+  await dialog.getByRole('button', { name: 'Create extra lesson' }).click()
+  await expect(page.locator('.credit')).toContainText('ScienceDaily')
+  await page.getByRole('button', { name: 'Back to today' }).click()
+  await expect(page.locator('h1')).toHaveText('Афинский Акрополь')
+  await page.reload()
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await page.getByRole('button', { name: /Extra lesson ·/ }).click()
+  await expect(page.locator('.credit')).toContainText('ScienceDaily')
+  await expect(page.getByText('Back to today')).toBeVisible()
+})

@@ -466,4 +466,135 @@ export const sourceSamples: Lesson[] = [
     shadow: 'Вдруг мимо пробежал белый кролик.',
     prompt: 'Когда вам бывает скучно? Напишите одно или два предложения со словами «мне скучно».',
   }),
+  sample({
+    connector_id: 'bbc_sport',
+    source_topic: 'Football',
+    connector_source: 'BBC Sport',
+    source_title: 'World Cup final: Argentina beat France on penalties in dramatic Qatar showpiece',
+    source_url: 'https://www.bbc.co.uk/sport/football/63932622',
+    published_at: null,
+    title: 'Финал в Катаре',
+    translation: 'The final in Qatar',
+    passages: [
+      {
+        phonetic:
+          'V fee-NAH-lye chem-pee-oh-NAH-ta MEE-ra ar-gen-TEE-na ee-GRAH-la PROH-teef FRAHN-tsee-ee. Sna-CHAH-la ar-gen-TEE-na za-BEE-la dvah GOH-la. No FRAHN-tsee-ya sra-vNYAH-la schyot.',
+        lines: [
+          [
+            'В финале чемпионата мира Аргентина играла против Франции.',
+            'In the World Cup final, Argentina played against France.',
+            [
+              ['в', 'in', 'in', 'Preposition · location + prepositional'],
+              ['финал', 'final', 'the final', 'Noun · masculine singular · prepositional'],
+              ['чемпионат', 'championship', 'of the championship', 'Noun · masculine singular · genitive'],
+              ['мир', 'world', 'of the world', 'Noun · masculine singular · genitive'],
+              ['Аргентина', 'Argentina', 'Argentina', 'Proper noun · feminine singular · nominative'],
+              ['играть', 'to play', 'played', 'Verb · imperfective · past feminine singular'],
+              ['против', 'against', 'against', 'Preposition + genitive'],
+              ['Франция', 'France', 'France', 'Proper noun · feminine singular · genitive'],
+            ],
+          ],
+          [
+            'Сначала Аргентина забила два гола.',
+            'Argentina scored two goals first.',
+            [
+              ['сначала', 'at first', 'first', 'Adverb of time'],
+              ['Аргентина', 'Argentina', 'Argentina', 'Proper noun · feminine singular · nominative'],
+              ['забить', 'to score', 'scored', 'Verb · perfective · past feminine singular'],
+              ['два', 'two', 'two', 'Cardinal numeral · masculine · accusative'],
+              ['гол', 'goal', 'goals', 'Noun · masculine singular · genitive after два'],
+            ],
+          ],
+          [
+            'Но Франция сравняла счёт.',
+            'But France equalized.',
+            [
+              ['но', 'but', 'but', 'Coordinating conjunction · contrast'],
+              ['Франция', 'France', 'France', 'Proper noun · feminine singular · nominative'],
+              ['сравнять', 'to make level', 'equalized', 'Verb · perfective · past feminine singular'],
+              ['счёт', 'score', 'the score', 'Noun · masculine singular · accusative'],
+            ],
+          ],
+        ],
+      },
+      {
+        phonetic:
+          'V da-pal-NEE-tel-na-ye VRYE-mya KAZH-da-ya ka-MAHN-da za-BEE-la ye-SCHYO a-DEEN gohl. PAHS-lye SYE-ree-ee pe-NAHL-tee pa-bee-DEE-la ar-gen-TEE-na. MYES-see vper-VY-ye POHD-nyal KOO-bak MEE-ra.',
+        lines: [
+          [
+            'В дополнительное время каждая команда забила ещё один гол.',
+            'In extra time each team scored one more goal.',
+            [
+              ['в', 'in', 'in', 'Preposition · time + accusative'],
+              ['дополнительный', 'additional', 'extra', 'Adjective · neuter singular · accusative'],
+              ['время', 'time', 'time', 'Noun · neuter singular · accusative'],
+              ['каждый', 'each', 'each', 'Determiner · feminine singular · nominative'],
+              ['команда', 'team', 'team', 'Noun · feminine singular · nominative'],
+              ['забить', 'to score', 'scored', 'Verb · perfective · past feminine singular'],
+              ['ещё', 'more', 'more', 'Adverb of quantity'],
+              ['один', 'one', 'one', 'Cardinal numeral · masculine · accusative'],
+              ['гол', 'goal', 'goal', 'Noun · masculine singular · accusative'],
+            ],
+          ],
+          [
+            'После серии пенальти победила Аргентина.',
+            'Argentina won after a penalty shootout.',
+            [
+              ['после', 'after', 'after', 'Preposition + genitive'],
+              ['серия', 'series', 'a shootout', 'Noun · feminine singular · genitive'],
+              ['пенальти', 'penalty kick', 'of penalties', 'Noun · indeclinable · genitive plural'],
+              ['победить', 'to win', 'won', 'Verb · perfective · past feminine singular'],
+              ['Аргентина', 'Argentina', 'Argentina', 'Proper noun · feminine singular · nominative'],
+            ],
+          ],
+          [
+            'Месси впервые поднял Кубок мира.',
+            'Messi lifted the World Cup for the first time.',
+            [
+              ['Месси', 'Messi', 'Messi', 'Proper noun · indeclinable · nominative'],
+              ['впервые', 'for the first time', 'for the first time', 'Adverb of time'],
+              ['поднять', 'to lift', 'lifted', 'Verb · perfective · past masculine singular'],
+              ['кубок', 'cup', 'the Cup', 'Noun · masculine singular · accusative'],
+              ['мир', 'world', 'of the world', 'Noun · masculine singular · genitive'],
+            ],
+          ],
+        ],
+      },
+    ],
+    bridges: [
+      {
+        title: 'Against France · против Франции',
+        body: 'English keeps “France” the same. Russian uses the genitive after против, so Франция becomes Франции.',
+      },
+      {
+        title: 'Counting goals · два гола',
+        body: 'Compare один гол with два гола. After два, три or четыре in a score like this one, Russian uses the genitive singular.',
+      },
+    ],
+    questions: [
+      {
+        question: 'Какая команда забила первые два гола?',
+        options: ['Франция', 'Аргентина', 'Катар'],
+        answer: 1,
+        explanation: 'Сначала Аргентина забила два гола identifies Argentina as the first team to score.',
+        concept: 'Sequence with сначала',
+      },
+      {
+        question: 'Почему команды били пенальти?',
+        options: ['Счёт был равным', 'Матч только начался', 'Франция уже победила'],
+        answer: 0,
+        explanation: 'France equalized and each team added one more goal, leaving the score level.',
+        concept: 'Distributive каждая',
+      },
+      {
+        question: 'Что Месси сделал впервые?',
+        options: ['Забил гол', 'Играл в футбол', 'Поднял Кубок мира'],
+        answer: 2,
+        explanation: 'Впервые describes lifting the World Cup in the last sentence.',
+        concept: 'Adverbs of time',
+      },
+    ],
+    shadow: 'Сначала Аргентина забила два гола.',
+    prompt: 'Напишите два предложения о матче. Кто играл и кто победил?',
+  }),
 ]

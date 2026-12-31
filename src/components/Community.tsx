@@ -1,3 +1,4 @@
+import { useSite } from '../site'
 import { useState } from 'react'
 import { ArrowRight, ArrowUpRight, Check, Copy, Heart, Share2, X } from 'lucide-react'
 import { accountsEnabled } from '../auth'
@@ -5,6 +6,7 @@ import { launch } from '../launch'
 import { languages, localGeneration, sampleLanguages } from '../library'
 import { readSetting, saveSetting } from '../storage'
 import { Modal } from './Common'
+import type { ReadingDisplay } from './ReadingTools'
 
 export function SampleBar({
   language,
@@ -17,11 +19,12 @@ export function SampleBar({
   signIn: () => void
   change: (code: string) => void
 }) {
+  const { t, languageName } = useSite()
   return (
     <section className="sample-bar" aria-label="Free sample">
       <div>
-        <h2 className="overline accent">Free sample</h2>
-        <p>Press play to listen. Tap a word to see what it means.</p>
+        <h2 className="overline accent">{t('Free sample')}</h2>
+        <p>{t('Press play to listen. Tap a word to see what it means.')}</p>
       </div>
       <div className="sample-actions">
         <select
@@ -31,17 +34,17 @@ export function SampleBar({
         >
           {sampleLanguages.map((code) => (
             <option value={code} key={code}>
-              {languages[code]}
+              {languageName(code)}
             </option>
           ))}
         </select>
         {accountsEnabled && (
           <>
             <button className="text-button" onClick={signIn}>
-              Sign in
+              {t('Sign in')}
             </button>
             <button className="primary" onClick={join}>
-              Join free <ArrowRight />
+              {t('Join free')} <ArrowRight />
             </button>
           </>
         )}
@@ -116,16 +119,23 @@ export function Invite({ language, close }: { language: string; close: () => voi
   )
 }
 
-export function Sponsor() {
+export function Sponsor({ language, display }: { language: string; display: ReadingDisplay }) {
+  const { t, languageName } = useSite()
   const sponsor = launch.sponsor
   const [hidden, hide] = useState(() => readSetting('pilar.hiddenSponsor') === sponsor?.name)
+  const [open, setOpen] = useState(false)
+  const [translation, select] = useState('')
   if (!sponsor || hidden) return null
+  const article = sponsor.articles[language]
+  const translations = article?.translations ?? {}
+  const codes = Object.keys(translations)
+  const shown = codes.filter((code) => translation === 'all' || code === translation)
   return (
-    <aside className="sponsor" aria-label="Advertisement">
-      <span className="overline">Advertisement</span>
+    <aside className="sponsor" aria-label={t('Advertisement')}>
+      <span className="overline">{t('Advertisement')}</span>
       <button
         className="icon-button"
-        aria-label="Hide this sponsor"
+        aria-label={t('Hide this sponsor')}
         onClick={() => {
           hide(true)
           saveSetting('pilar.hiddenSponsor', sponsor.name)
@@ -137,6 +147,54 @@ export function Sponsor() {
         {sponsor.name} <ArrowUpRight size={15} />
       </a>
       <span>{sponsor.message}</span>
+      {article && (
+        <>
+          <div className="sponsor-preview">
+            <bdi {...display.target}>{display.text(article.title)}</bdi>
+            <small>
+              {languageName(language)} · {article.level} · {t('Free extra reading')}
+            </small>
+          </div>
+          <button className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {t(open ? 'Close sponsored article' : 'Read sponsored article')}
+          </button>
+          {open && (
+            <article className="sponsor-article" aria-label={article.title}>
+              <h3>
+                {t('Advertisement by')} {sponsor.name}
+              </h3>
+              {codes.length > 0 && (
+                <select
+                  aria-label={t('Sponsored article translation')}
+                  value={translation}
+                  onChange={(event) => select(event.target.value)}
+                >
+                  <option value="">{t('Original only')}</option>
+                  {codes.map((code) => (
+                    <option value={code} key={code}>
+                      {languageName(code)}
+                    </option>
+                  ))}
+                  {codes.length > 1 && <option value="all">{t('Compare all')}</option>}
+                </select>
+              )}
+              {article.paragraphs.map((paragraph, i) => (
+                <div key={i}>
+                  <p {...display.target}>{display.text(paragraph)}</p>
+                  {shown.map((code) => (
+                    <div className="translation" key={code}>
+                      {shown.length > 1 && <span className="translation-label">{languageName(code)}</span>}
+                      <div lang={code} dir="auto">
+                        {translations[code][i]}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </article>
+          )}
+        </>
+      )}
     </aside>
   )
 }
@@ -190,15 +248,17 @@ export function About({ close }: { close: () => void }) {
               </p>
               <p>
                 To prepare a lesson, Cloudflare Workers AI receives article excerpts, your learning goals,
-                language settings and review material. Generated text can contain mistakes. Check the original
-                article for facts.
+                language settings and review material. If you leave AI grading on in Practice, it also reviews
+                your quiz answers and writing. Generated text can contain mistakes. Check the original article
+                for facts.
               </p>
             </>
           )}
           {launch.sponsor && (
             <p>
-              After practice you may see a text ad. Everyone sees the same sponsor. You can hide it on this
-              device. Visiting the sponsor opens their site.
+              After practice you may see an ad. Everyone sees the same sponsor. You can hide it on this
+              device. Sponsored articles, when available, open inside Pilar and use no lesson requests.
+              Choosing the sponsor’s name opens their site.
             </p>
           )}
           {launch.contact && (

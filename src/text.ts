@@ -85,3 +85,9 @@ export function passageParts(text: string, words: readonly { word_surface: strin
   if (cursor < text.length) parts.push({ text: text.slice(cursor) })
   return parts
 }
+
+export function sentences(text: string): string[] {
+  return (text.match(/.+?(?:[!?…！？。؟।]+[»”’"')\]」』）]*|\.+[»”’"')\]」』）]*(?=\s|$)|$)/gsu) ?? [])
+    .map((s) => s.trim())
+    .filter(Boolean)
+}

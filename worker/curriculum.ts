@@ -9,6 +9,7 @@ import {
 } from '../src/model.ts'
 import { matchesScript, profiles, variantFor } from '../src/languages.ts'
 import { stripMarks } from '../src/marks.ts'
+import { illustratedGloss, nouns } from '../src/nouns.ts'
 import { wordMatches } from '../src/text.ts'
 import { type Draft, parseDraft, parseGlossary, splitWords, sentences, wordReading } from './markdown.ts'
 import {
@@ -91,7 +92,7 @@ export interface LanguageModel {
   ): Promise<unknown>
 }
 
-async function generate(ai: LanguageModel, instruction: string, input: unknown, max_tokens: number) {
+export async function generate(ai: LanguageModel, instruction: string, input: unknown, max_tokens: number) {
   const result = await ai.run(model, {
     messages: [
       {
@@ -306,6 +307,8 @@ function glossInstructions(track: Track, language: string, count: number, repair
   const guidance = [
     variantFor(track.target_lang, track.language_variant)?.instruction,
     primary && `In the grammar note: ${profile.grammar}`,
+    primary &&
+      `When the word is a concrete noun matching an illustration, append [art:ID] inside the grammar note column, after the note. Use only these English IDs: ${nouns.join(', ')}. For example noun [art:book]. Omit the tag otherwise. Never add columns for art.`,
     reading &&
       `Append a seventh column to every glossary row. ${reading.guide} Use - only when inapplicable.`,
   ]
@@ -330,17 +333,33 @@ ${reading ? reading.row : primary ? '0 | libro | libro | book | book | masculine
 0 | Book.`
 }
 
-type Annotations = Required<Pick<Lesson, 'words' | 'sentence_translations' | 'word_translations'>>
+type Annotations = Required<Pick<Lesson, 'words' | 'sentence_translations' | 'word_translations'>> &
+  Pick<Lesson, 'title_translations'>
 
-async function annotate(ai: LanguageModel, draft: Draft, track: Track): Promise<Annotations> {
-  const tokens = splitWords(draft, track.target_lang)
+export async function translateLesson(ai: LanguageModel, lesson: Lesson, track: Track, language: string) {
+  const { sentence_translations, word_translations, title_translations } = await annotate(ai, lesson, track, {
+    language,
+    words: lesson.words,
+  })
+  return { sentence_translations, word_translations, title_translations }
+}
+
+async function annotate(
+  ai: LanguageModel,
+  draft: Draft,
+  track: Track,
+  extra?: { language: string; words: Lesson['words'] },
+): Promise<Annotations> {
+  // Preserve a saved edition’s exact word offsets when adding a comparison.
+  const tokens = extra?.words ?? splitWords(draft, track.target_lang)
   const lines = [...new Set(tokens.map((t) => t.source_sentence))]
   const sentenceIds = tokens.map((t) => lines.indexOf(t.source_sentence))
   const words: Lesson['words'] = []
   const sentence_translations: Annotations['sentence_translations'] = {}
   const word_translations: Annotations['word_translations'] = {}
+  const titles: Record<string, string> = {}
   const chunk = 32
-  for (const language of new Set(track.known_langs)) {
+  for (const language of new Set(extra ? [extra.language] : track.known_langs)) {
     const primary = language === track.known_langs[0]
     const meanings: string[] = []
     const translations = new Map<number, string>()
@@ -366,11 +385,15 @@ async function annotate(ai: LanguageModel, draft: Draft, track: Track): Promise<
               ...needed.map((i) => `${i} | ?`),
             ].join('\n')
           : undefined
+        // Request the title alongside the first set of sentences. A missing
+        // optional title must never invalidate otherwise complete glosses.
+        const title = !primary && !start && !repair
+        if (title) context.push(lines.length)
         const data = {
           target: track.target_lang,
           language,
           tokens: pending.map((i) => [i, tokens[i].word_surface, sentenceIds[i]]),
-          sentences: context.map((i) => [i, lines[i]]),
+          sentences: context.map((i) => [i, lines[i] ?? draft.title]),
           template,
         }
         const result = parseGlossary(
@@ -385,13 +408,16 @@ async function annotate(ai: LanguageModel, draft: Draft, track: Track): Promise<
           context,
           track.target_lang,
         )
+        const translatedTitle = title && result.translations.get(lines.length)
+        if (translatedTitle && translatedTitle !== '?' && translatedTitle.length <= 500)
+          titles[language] = translatedTitle
         for (const i of pending) {
           const meaning = result.contexts.get(i)
           if (!meaning || meaning === '?' || meaning.length > 300) continue
           if (primary) {
             const gloss = result.words.get(i)
             if (!gloss || Object.values(gloss).some((field) => field === '?' || field.length > 300)) continue
-            words[i] = { ...tokens[i], ...gloss }
+            words[i] = { ...tokens[i], ...illustratedGloss(gloss) }
           }
           meanings[i] = meaning
         }
@@ -407,7 +433,12 @@ async function annotate(ai: LanguageModel, draft: Draft, track: Track): Promise<
     word_translations[language] = meanings
     sentence_translations[language] = Object.fromEntries(lines.map((line, i) => [line, translations.get(i)!]))
   }
-  return { words, word_translations, sentence_translations }
+  return {
+    words,
+    word_translations,
+    sentence_translations,
+    ...(Object.keys(titles).length && { title_translations: titles }),
+  }
 }
 
 // At beginner levels a direct reading question needs an answer in the actual
@@ -499,9 +530,10 @@ export async function compose(
   memory: Memory,
   options: SourceOptions = {},
   source?: SourceArticle,
-): Promise<Lesson> {
+): Promise<Lesson & { sourceImage?: string }> {
   const plan = calibrate(track, memory, options.replace?.day)
-  const article =
+  // Image links may contain signed queries. Keep them out of the model input and stored lesson.
+  const { imageUrl: sourceImage, ...article } =
     source ??
     (await selectArticle(
       track,
@@ -600,6 +632,7 @@ export async function compose(
     connector_source: article.sourceName,
     source_title: article.title,
     source_url: article.sourceUrl,
+    ...(sourceImage && { sourceImage }),
     published_at: article.publishedAt,
     ...draft,
     ...annotations,

@@ -1,0 +1,44 @@
+.review-choice label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.practice .review-choice input {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.review-choice small {
+  margin: 0 0 0 32px;
+}
+.practice .practice-review,
+.practice-notice {
+  padding: clamp(16px, 3vw, 26px);
+  margin: 0;
+  background: var(--wash);
+  border: 0;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.practice-review h3 {
+  color: var(--accent);
+  font-weight: 600;
+  margin: 18px 0 6px;
+}
+.practice-review ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.practice-review small {
+  margin-top: 20px;
+}

@@ -267,10 +267,78 @@
   color: var(--accent);
   font-size: 15px;
 }
+.article-language,
+.article-language label {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 14px;
+}
+.article-language {
+  margin-top: 14px;
+}
+.article-language label {
+  font-weight: 500;
+}
+.article-language .lookup-language {
+  margin: 0;
+  color: var(--accent);
+  font-size: 14px;
+  padding: 8px 12px;
+}
+.translation-label {
+  color: var(--accent);
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+.comparison-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(226px, 100%), 1fr));
+  gap: 16px 24px;
+  margin-top: 16px;
+}
+.comparison-grid .translation {
+  margin: 0;
+  padding-inline-start: 14px;
+  border-inline-start: 2px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.comparison-grid .translation-label {
+  margin-bottom: 4px;
+}
+.article-language .text-button {
+  align-self: center;
+}
+.sentence-meaning p + p {
+  margin-top: 8px;
+}
+.popover.marginalia {
+  display: flex;
+  flex-direction: column;
+}
+.popover.marginalia .primary {
+  flex-shrink: 0;
+}
+.popover.marginalia .word-body {
+  max-height: min(52dvh, 420px);
+  min-height: 96px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .end-reading {
   padding: 18px 0 35px;
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
   justify-content: flex-end;
+}
+.end-reading .text-button {
+  margin-right: auto;
+  align-self: center;
 }
 .back {
   margin-top: 24px;

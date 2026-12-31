@@ -21,7 +21,7 @@ export function assetHeaders(html, endpoint) {
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:",
     "font-src 'self' data:",
     "media-src 'self' blob:",
     "style-src 'self' 'unsafe-inline'",

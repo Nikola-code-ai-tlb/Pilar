@@ -134,7 +134,7 @@ export function Membership({ user, returned, close }: { user: string; returned: 
                 </p>
               )}
               <small>
-                Starting a track or swapping a reading counts as a request, even if generation fails. Limits
+                Track starts, swaps and extra lessons each count as a request, even if generation fails. Limits
                 reset at midnight UTC and depend on daily availability. Both plans allow two active schedules.
               </small>
               {offer && country && (

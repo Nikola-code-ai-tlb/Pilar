@@ -52,7 +52,6 @@ const ignored = new Set([
   'header',
   'footer',
   'aside',
-  'figure',
   'figcaption',
   'form',
   'button',
@@ -75,8 +74,10 @@ const articleRegion =
  * unrelated page chrome. Pages without a semantic article can still use <p>.
  */
 export function extractArticle(html: string) {
-  const stack: { skip: boolean; rank: number; name: string }[] = []
+  const stack: { skip: boolean; figure: boolean; rank: number; name: string }[] = []
   const paragraphs: string[][] = [[], [], []]
+  let socialImage = '',
+    leadImage = ''
   let title = '',
     heading = '',
     socialTitle = '',
@@ -102,11 +103,23 @@ export function extractArticle(html: string) {
           : name === 'main' || a.role === 'main'
             ? 1
             : 0
-      stack.push({ skip, rank: Math.max(parent?.rank ?? 0, rank), name })
+      const figure = name === 'figure' || !!parent?.figure
+      stack.push({ skip, figure, rank: Math.max(parent?.rank ?? 0, rank), name })
       if (skip) return
+      if (
+        name === 'img' &&
+        parent?.rank &&
+        !leadImage &&
+        !/(?:logo|avatar|icon|pixel|tracking|author)/i.test(markers) &&
+        !(parseInt(a.width) < 128 || parseInt(a.height) < 70)
+      )
+        leadImage = a['data-src'] || a.src || ''
+      if (figure) return
       if (name === 'meta') {
         const field = a.property || a.name || a.itemprop
         if (field === 'og:title' && a.content) socialTitle = a.content
+        if (!socialImage && /^(?:og:image(?::(?:secure_)?url)?|twitter:image(?::src)?)$/i.test(field))
+          socialImage = a.content || ''
         if (['article:published_time', 'datePublished', 'pubdate', 'date'].includes(field) && a.content)
           date = a.content
       }
@@ -121,7 +134,7 @@ export function extractArticle(html: string) {
     },
     ontext(data) {
       const parent = stack.at(-1)
-      if (parent?.skip) return
+      if (parent?.skip || parent?.figure) return
       if (parent?.name === 'title') title += data
       else if (parent?.name === 'h1') heading += data
       else {
@@ -131,7 +144,7 @@ export function extractArticle(html: string) {
     },
     onclosetag(name) {
       const element = stack.pop()
-      if (!element || element.skip || name !== 'p') return
+      if (!element || element.skip || element.figure || name !== 'p') return
       inParagraph = false
       const value = clean(current)
       if (value.length >= 15 && !boilerplate.test(value)) paragraphs[element.rank].push(value)
@@ -146,6 +159,7 @@ export function extractArticle(html: string) {
       .filter((value) => value.length >= 15 && !boilerplate.test(value))
   return {
     title: clean(socialTitle || heading || title).slice(0, 300),
+    ...((socialImage || leadImage) && { imageUrl: socialImage || leadImage }),
     publishedAt: isoDate(date),
     rawText: [...new Set(chunks)].join('\n'),
   }
@@ -166,8 +180,16 @@ export function feedEntries(xml: string) {
       )
       const snippet = field('content:encoded') || field('content') || field('description') || field('summary')
       const title = field('title').replace(/<[^>]+>/g, ' ')
+      const photo = elements.find(
+        (e) =>
+          e.attribs.url &&
+          (e.name === 'media:thumbnail' ||
+            (e.name === 'media:content' && e.attribs.medium === 'image') ||
+            (['media:content', 'enclosure'].includes(e.name) && e.attribs.type?.startsWith('image/'))),
+      )
       return {
         title: clean(title).slice(0, 300),
+        ...(photo && { imageUrl: photo.attribs.url }),
         link: atomLink?.attribs.href || field('link') || field('guid'),
         publishedAt: isoDate(field('pubdate') || field('published') || field('dc:date') || field('updated')),
         summary: extractArticle(snippet.slice(0, 16000)).rawText,

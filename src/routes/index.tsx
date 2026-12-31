@@ -2,6 +2,7 @@ import { ClientOnly, createFileRoute } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Landmark } from 'lucide-react'
 import { useSession } from '../auth'
+import { SiteProvider } from '../site'
 import { sampleLanguages } from '../languages'
 import { AccountForm } from '../components/AccountForm'
 import { Landing } from '../components/Landing'
@@ -15,7 +16,9 @@ export const Route = createFileRoute('/')({
         </div>
       }
     >
-      <App />
+      <SiteProvider>
+        <App />
+      </SiteProvider>
     </ClientOnly>
   ),
 })

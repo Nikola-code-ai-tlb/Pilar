@@ -3,7 +3,10 @@ import { localTransport } from '../worker/connectors/local.mts'
 import { SourceError } from '../worker/connectors/network.ts'
 import { selectArticle } from '../worker/sources.ts'
 import { calibrate, compose } from '../worker/curriculum.ts'
+import { gradePractice } from '../worker/grading.ts'
+import { levels } from '../src/model.ts'
 import { startsFor } from '../worker/speech.ts'
+import { publisherImage } from '../worker/artwork.ts'
 import { localAI } from './ollama.mjs'
 import { isAvailable, languageSelectionIssue, variantFor } from '../src/languages.ts'
 
@@ -22,6 +25,9 @@ export async function speakLocal({ text, language, speed, variant }) {
   const starts = startsFor(text, JSON.parse(wave.headers.get('x-word-marks')), duration, language)
   return { wave, starts, duration }
 }
+// Keep large publisher images out of localStorage and URLs out of the browser.
+const illustrations = new Map()
+
 export async function generateLocal({ track, memory, options }, signal) {
   if (!track || !memory || !options) throw new SourceError(400, 'Check your language settings.')
   const issue = languageSelectionIssue(track)
@@ -34,7 +40,16 @@ export async function generateLocal({ track, memory, options }, signal) {
     options,
     localTransport,
   )
-  return compose(localAI(signal), track, memory, options, source)
+  const { sourceImage, ...lesson } = await compose(localAI(signal), track, memory, options, source)
+  if (sourceImage) {
+    const cover = await publisherImage(lesson, sourceImage, localTransport).catch(() => undefined)
+    if (cover) {
+      if (illustrations.size >= 16) illustrations.delete(illustrations.keys().next().value)
+      illustrations.set(lesson.id, cover)
+      lesson.artwork = 'publisher'
+    }
+  }
+  return lesson
 }
 
 export async function handleLocal(req, res) {
@@ -66,6 +81,33 @@ export async function handleLocal(req, res) {
       chunks.push(part)
     }
     const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    if (req.url === '/artwork') {
+      const cover = illustrations.get(input.id)
+      if (!cover) return send(404, { error: 'Image unavailable.' })
+      res.writeHead(200, {
+        'Content-Type': cover.mime,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      })
+      res.end(cover.bytes)
+      return
+    }
+    if (req.url === '/review') {
+      const { track, lesson, entry } = input
+      if (
+        size > 48000 ||
+        !track ||
+        languageSelectionIssue(track) ||
+        !levels.includes(lesson?.cefr) ||
+        typeof entry?.writing !== 'string' ||
+        entry.writing.length > 1000
+      )
+        return send(400, { error: 'Check your practice answers.' })
+      // A cold model can spend more than a minute loading before its first answer.
+      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(120000)])
+      const review = await gradePractice(localAI(signal), track, lesson, entry, 120000)
+      return send(200, { review })
+    }
     if (req.url === '/speech') {
       const { wave, starts, duration } = await speakLocal(input)
       const data = Buffer.from(await wave.arrayBuffer())

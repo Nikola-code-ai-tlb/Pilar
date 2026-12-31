@@ -2,11 +2,13 @@ import type { Lesson } from '../model'
 import { activities } from './activities'
 import { annotate } from './lexicon'
 import { readings } from './readings'
+import { acropolisComparisons } from './comparisons'
 import recordings from './recordings.json' with { type: 'json' }
 
 /** Static offline course. The demo library shifts these dates to end today. */
 export const lessons: Lesson[] = readings.map((reading, i) => {
   const day = i + 1
+  const words = reading.paragraphs.flatMap((p) => annotate(p.text))
   return {
     id: 'demo-' + day,
     track_id: 'demo',
@@ -22,7 +24,9 @@ export const lessons: Lesson[] = readings.map((reading, i) => {
           ? 'acropolis'
           : undefined,
     ...activities[i],
-    words: reading.paragraphs.flatMap((p) => annotate(p.text)),
+    words,
+    ...(day === 14 && acropolisComparisons(words)),
+    ...(day === 14 && { title_translations: { es: 'La Acrópolis de Atenas', sr: 'Атински Акропољ' } }),
     audio: recordings[i],
   }
 })

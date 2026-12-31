@@ -37,16 +37,64 @@ const feeds = {
       'Science & Nature': 'https://www.sciencedaily.com/rss/earth_climate.xml',
       'History & Archaeology': 'https://www.sciencedaily.com/rss/fossils_ruins/archaeology.xml',
       Technology: 'https://www.sciencedaily.com/rss/computers_math.xml',
+      Climate: 'https://www.sciencedaily.com/rss/earth_climate/climate.xml',
+      Health: 'https://www.sciencedaily.com/rss/health_medicine.xml',
+      Space: 'https://www.sciencedaily.com/rss/space_time.xml',
     },
   },
   bbc: {
     hosts: ['www.bbc.co.uk', 'www.bbc.com'],
     sections: {
       'World News': 'https://feeds.bbci.co.uk/news/world/rss.xml',
+      Europe: 'https://feeds.bbci.co.uk/news/world/europe/rss.xml',
+      Business: 'https://feeds.bbci.co.uk/news/business/rss.xml',
+      Politics: 'https://feeds.bbci.co.uk/news/politics/rss.xml',
+      Health: 'https://feeds.bbci.co.uk/news/health/rss.xml',
       'Science & Nature': 'https://feeds.bbci.co.uk/news/science_and_environment/rss.xml',
       Technology: 'https://feeds.bbci.co.uk/news/technology/rss.xml',
       'Everyday Culture': 'https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml',
     },
+  },
+  bbc_sport: {
+    hosts: ['www.bbc.co.uk', 'www.bbc.com'],
+    sections: {
+      Sports: 'https://feeds.bbci.co.uk/sport/rss.xml',
+      Football: 'https://feeds.bbci.co.uk/sport/football/rss.xml',
+      Basketball: 'https://feeds.bbci.co.uk/sport/basketball/rss.xml',
+      Tennis: 'https://feeds.bbci.co.uk/sport/tennis/rss.xml',
+      'Formula 1': 'https://feeds.bbci.co.uk/sport/formula1/rss.xml',
+    },
+  },
+  espn: {
+    hosts: ['www.espn.com'],
+    sections: {
+      Sports: 'https://www.espn.com/espn/rss/news?edition=us',
+      Football: 'https://www.espn.com/espn/rss/soccer/news?edition=us',
+      Basketball: 'https://www.espn.com/espn/rss/nba/news?edition=us',
+      Tennis: 'https://www.espn.com/espn/rss/tennis/news?edition=us',
+      'Formula 1': 'https://www.espn.com/espn/rss/f1/news?edition=us',
+    },
+  },
+  sky: {
+    hosts: ['news.sky.com'],
+    sections: {
+      'World News': 'https://feeds.skynews.com/feeds/rss/world.xml',
+      'US News': 'https://feeds.skynews.com/feeds/rss/us.xml',
+      Business: 'https://feeds.skynews.com/feeds/rss/business.xml',
+      Politics: 'https://feeds.skynews.com/feeds/rss/politics.xml',
+    },
+  },
+  nasa: {
+    hosts: ['www.nasa.gov', 'science.nasa.gov'],
+    sections: { Space: 'https://science.nasa.gov/feed/' },
+  },
+  cnbc: {
+    hosts: ['www.cnbc.com'],
+    sections: { Business: 'https://www.cnbc.com/id/10001147/device/rss/rss.html' },
+  },
+  aljazeera: {
+    hosts: ['www.aljazeera.com'],
+    sections: { 'World News': 'https://www.aljazeera.com/xml/rss/all.xml' },
   },
   guardian: {
     hosts: ['www.theguardian.com'],
@@ -55,8 +103,23 @@ const feeds = {
       Literature: 'https://www.theguardian.com/books/rss',
       Technology: 'https://www.theguardian.com/technology/rss',
       Geography: 'https://www.theguardian.com/travel/rss',
+      Europe: 'https://www.theguardian.com/world/europe-news/rss',
+      'US News': 'https://www.theguardian.com/us-news/rss',
+      Politics: 'https://www.theguardian.com/politics/rss',
+      Business: 'https://www.theguardian.com/business/rss',
+      Climate: 'https://www.theguardian.com/environment/climate-crisis/rss',
+      Sports: 'https://www.theguardian.com/sport/rss',
+      Football: 'https://www.theguardian.com/football/rss',
+      Basketball: 'https://www.theguardian.com/sport/basketball/rss',
+      Tennis: 'https://www.theguardian.com/sport/tennis/rss',
+      'Formula 1': 'https://www.theguardian.com/sport/formulaone/rss',
     },
   },
+} satisfies {
+  [C in (typeof connectors)[number] as Exclude<C['id'], 'custom' | 'gutenberg' | 'unesco' | 'acropolis'>]: {
+    hosts: string[]
+    sections: Record<C['tags'][number], string>
+  }
 }
 
 const sourceInfo = (id: ConnectorId) => connectors.find((c) => c.id === id)!
@@ -82,7 +145,7 @@ async function readPage(link: string, context: Context, hosts?: string[]) {
   const sourceUrl = page.url
   const isText = page.mime === 'text/plain' && !/<(?:html|body|article|p|main|h1)[\s>]/i.test(page.text)
   const result = isText
-    ? { title: '', rawText: clean(page.text), publishedAt: null }
+    ? { title: '', rawText: clean(page.text), publishedAt: null, imageUrl: undefined }
     : extractArticle(page.text)
   if (result.rawText.length < 35 || !/\p{L}/u.test(result.rawText))
     throw new SourceError(422, 'No readable body was found. Paste the article text instead.')
@@ -127,7 +190,7 @@ export class EditorialFeedConnector implements ContentConnector {
       const { sourceUrl, title } = work
       const page = await readPage(sourceUrl, context, [new URL(sourceUrl).hostname]).catch(() => null)
       const rawText = page?.rawText || work.paragraphs.map((p) => p.translation).join(' ')
-      return { connector_id, topic, sourceName, sourceUrl, title, rawText, publishedAt: page?.publishedAt ?? null }
+      return { connector_id, topic, sourceName, sourceUrl, title, rawText, imageUrl: page?.imageUrl, publishedAt: page?.publishedAt ?? null }
     }
 
     const feed = feeds[connector_id]
@@ -155,6 +218,7 @@ export class EditorialFeedConnector implements ContentConnector {
         connector_id,
         topic,
         title: item.title,
+        imageUrl: page?.imageUrl || item.imageUrl,
         sourceName,
         sourceUrl,
         rawText,

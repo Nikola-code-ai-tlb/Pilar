@@ -1,7 +1,7 @@
 import { connectors, topics, type Lesson, type Word, wordPattern } from '../src/model.ts'
 import { profiles } from '../src/languages.ts'
 import { stripMarks } from '../src/marks.ts'
-import { wordMatches } from '../src/text.ts'
+import { sentences, wordMatches } from '../src/text.ts'
 
 export type Draft = Pick<
   Lesson,
@@ -12,11 +12,7 @@ type Row = string[]
 
 // The only tokenization used for glosses, cloze answers and alignment is the reader's.
 // Recover sentence boundaries locally, including quotes after punctuation and decimal numbers.
-export function sentences(text: string): string[] {
-  return (text.match(/.+?(?:[!?…！？。؟।]+[»”’"')\]」』）]*|\.+[»”’"')\]」』）]*(?=\s|$)|$)/gsu) ?? [])
-    .map((s) => s.trim())
-    .filter(Boolean)
-}
+export { sentences } from '../src/text.ts'
 
 type Passage = { paragraphs: { text: string }[] }
 
@@ -292,6 +288,12 @@ export function formatLessonMarkdown(lesson: Draft & Partial<Content>): string {
   return [
     '===TITLE===',
     formatRow(lesson.title, lesson.translation),
+    ...(lesson.title_translations
+      ? [
+          '===TITLE_TRANSLATIONS===',
+          ...Object.entries(lesson.title_translations).map(([language, title]) => formatRow(language, title)),
+        ]
+      : []),
     '===SOURCE_META===',
     formatRow(
       lesson.connector_id,
@@ -372,8 +374,10 @@ export function parseLessonMarkdown(markdown: string): Content {
   const lines = [...new Set(tokens.map((t) => t.source_sentence))]
   const translated = languageRows(section('SENTENCE_TRANSLATIONS'), lines.length)
   const terms = languageRows(section('WORD_TRANSLATIONS'), tokens.length)
+  const titles = section('TITLE_TRANSLATIONS').filter(([code, title]) => /^[a-z]{2,3}$/.test(code) && title)
   return {
     ...draft,
+    ...(titles.length ? { title_translations: Object.fromEntries(titles) } : {}),
     connector_source,
     source_title,
     source_url,

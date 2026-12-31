@@ -12,7 +12,7 @@ import {
   levels,
   orderFor,
 } from '../src/model.ts'
-import { languageSelectionIssue } from '../src/languages.ts'
+import { isAvailable, languageSelectionIssue } from '../src/languages.ts'
 import { Account, ApiError } from './database.ts'
 import { billingCheckout, billingPortal, billingStatus } from './billing.ts'
 import { billingOriginAllowed } from './billingPlan.ts'
@@ -21,11 +21,13 @@ import { billingWebhook } from './billingWebhook.ts'
 import { runSchedule } from './scheduler.ts'
 import { authenticate } from './auth.ts'
 import { cleanAudio, deletion, reportLesson, requireVerified } from './accounts.ts'
-import { compose, type Memory } from './curriculum.ts'
+import { compose, translateLesson, type Memory } from './curriculum.ts'
+import { gradePractice } from './grading.ts'
 import { orderedConnectors, SourceError } from './sources.ts'
 import { clean } from './connectors/extract.ts'
 import { publicUrl } from './connectors/network.ts'
 import { audioKey, discardAudio, narrate } from './speech.ts'
+import { artworkResponse, saveArtwork } from './artwork.ts'
 
 function requireInput(ok: unknown, message = 'Invalid input.'): asserts ok {
   if (!ok) throw new ApiError(400, message)
@@ -147,21 +149,23 @@ async function publish(
   account: Account,
   track: Track,
   memory: Memory,
-  options: SourceOptions = {},
+  options: SourceOptions & { extra?: boolean } = {},
   lease?: string,
 ) {
   if (!lease) await account.reserveGeneration(!options.replace && track.total_goal_days > 1, billingStatus)
-  const edition = await compose(env.AI, track, memory, options)
+  const { sourceImage, ...edition } = await compose(env.AI, track, memory, options)
   if (!connector(edition.connector_id) || track.source_preferences?.[edition.connector_id] === 'hidden')
     throw new ApiError(409, 'Source unavailable. Please choose another.')
   try {
     edition.audio = await narrate(env, account.user, edition, track.target_lang, track.language_variant)
+    edition.artwork = await saveArtwork(env, account.user, edition, sourceImage)
   } catch (e) {
     await discardAudio(env, account.user, [edition.id])
     throw e
   }
   try {
     const foundation = !options.replace && edition.day === 1 ? track : undefined
+    if (options.extra && options.replace) return await account.publishExtra(edition, options.replace.id)
     return await account.publish(edition, foundation, options.replace?.id, lease)
   } catch (e) {
     // A rejected transaction is safe to clean up. A network timeout might have committed.
@@ -170,7 +174,7 @@ async function publish(
   }
 }
 
-async function record(account: Account, input: HistoryEntry) {
+async function record(env: Env, account: Account, input: HistoryEntry, review = false) {
   const lesson = await account.lesson(uuid(input.lesson_id))
   const { answers, writing, shadowed } = input
   requireInput(
@@ -179,8 +183,9 @@ async function record(account: Account, input: HistoryEntry) {
       answers.every((a, i) => Number.isInteger(a) && a >= 0 && a < lesson.questions[i].options.length),
   )
   requireInput(typeof writing === 'string' && writing.length <= 5000 && typeof shadowed === 'boolean')
+  requireInput(typeof review === 'boolean' && (!review || writing.length <= 1000))
   const missed_grammar = lesson.questions.filter((q, i) => answers[i] !== q.answer).map((q) => q.concept)
-  const entry = {
+  const entry: HistoryEntry = {
     lesson_id: lesson.id,
     answers,
     writing,
@@ -188,6 +193,10 @@ async function record(account: Account, input: HistoryEntry) {
     missed_grammar,
     comprehension_score: 3 - missed_grammar.length,
     completed_at: new Date().toISOString(),
+  }
+  if (review) {
+    const profile = await account.reserveReview(lesson.track_id)
+    entry.review = profile ? await gradePractice(env.AI, profile, lesson, entry) : { issue: 'limit' }
   }
   await account.saveResult(lesson, entry)
   return { entry }
@@ -257,6 +266,14 @@ async function handle(request: Request, env: Env & { PILAR_REVISION?: string }) 
       : json({ ...status, billingCountry: market })
   }
   const account = new Account(env, user)
+  if (request.method === 'GET' && path === '/api/allowance') {
+    const used = await account.manualUsage()
+    // Keep lesson requests independent of billing until the free allowance is spent.
+    const plan = used >= 5 && billingOriginAllowed(env, url) ? await billingStatus(env, user) : null
+    const limit = plan?.status === 'active' ? 10 : 5
+    const upgrade = !!plan?.checkout && checkoutMarket(request, env) !== null
+    return json({ used, limit, upgrade })
+  }
   if (path === '/api/account/deletion') {
     if (request.method === 'GET') return json(await deletion(env, user, 'status'))
     if (request.method === 'DELETE') return json(await deletion(env, user, 'cancel'))
@@ -265,6 +282,9 @@ async function handle(request: Request, env: Env & { PILAR_REVISION?: string }) 
     const data = await account.state(url.searchParams.get('ifLessons'))
     return data ? json(data) : new Response(null, { status: 204 })
   }
+  const artwork = path.match(/^\/api\/artwork\/([^/]+)$/)
+  if (request.method === 'GET' && artwork)
+    return artworkResponse(env, user, await account.lesson(uuid(artwork[1])))
   const audio = path.match(/^\/api\/audio\/([^/]+)\/([^/]+)$/)
   if (request.method === 'GET' && audio) {
     const id = uuid(audio[1])
@@ -362,12 +382,35 @@ async function handle(request: Request, env: Env & { PILAR_REVISION?: string }) 
       await discardAudio(env, user, discarded)
       return json({ track })
     }
-    if (path === '/api/swap') {
+    if (path === '/api/translation') {
+      const lesson = await account.lesson(uuid(data?.lesson_id))
+      const track = await account.track(lesson.track_id)
+      const code = data.language
+      requireInput(
+        isAvailable(code) && code !== track.target_lang && code !== track.known_langs[0],
+        'Choose another translation language.',
+      )
+      if (!lesson.sentence_translations?.[code] || !lesson.word_translations?.[code]) {
+        await account.reserveTranslation()
+        const result = await translateLesson(env.AI, lesson, track, code)
+        await account.addTranslation(lesson.id, result)
+        return json(result)
+      }
+      return json({
+        sentence_translations: { [code]: lesson.sentence_translations[code] },
+        word_translations: { [code]: lesson.word_translations[code] },
+        title_translations: { [code]: lesson.title_translations?.[code] },
+      })
+    }
+    if (path === '/api/swap' || path === '/api/extra') {
       const { track, replace, memory } = await account.forSwap(uuid(data?.lesson_id))
-      return json({ lesson: await publish(env, account, track, memory, sourceOptions(track, data, replace)) })
+      const options = sourceOptions(track, data, replace)
+      return json({
+        lesson: await publish(env, account, track, memory, { ...options, extra: path === '/api/extra' }),
+      })
     }
     requireInput(data?.entry)
-    if (path === '/api/history') return json(await record(account, data.entry))
+    if (path === '/api/history') return json(await record(env, account, data.entry, data.review))
     if (path === '/api/dictionary') return json(await save(account, data.entry))
   }
   throw new ApiError(404, 'Unknown route.')

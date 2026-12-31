@@ -1,0 +1,53 @@
+.lesson-hero .engraving[data-art='publisher'] {
+  aspect-ratio: 2;
+  max-height: 194px;
+  object-fit: cover;
+  border-radius: 5px;
+  mask-image: none;
+  mix-blend-mode: normal;
+  filter: saturate(0.85);
+  opacity: 1;
+}
+.lesson-hero .engraving[data-art='generated'] {
+  aspect-ratio: 1.7;
+  max-height: 192px;
+  mask-image: none;
+}
+@media (min-width: 741px) {
+  .engraving:is([data-art='publisher'], [data-art='generated']) {
+    width: 42%;
+  }
+}
+.noun-art {
+  display: block;
+  width: 74px;
+  aspect-ratio: 1;
+  flex: none;
+  float: right;
+  margin: 0 0 6px 10px;
+  background: url('/noun-bank.webp') no-repeat;
+  background-size: 600% 1200%;
+  mix-blend-mode: multiply;
+}
+[data-theme='dark'] .noun-art {
+  mix-blend-mode: screen;
+  filter: invert(1) hue-rotate(180deg);
+}
+.popover .noun-art {
+  width: 62px;
+  margin: 20px 2px 5px 10px;
+}
+.word-body:has(.noun-art) .sentence-meaning {
+  clear: both;
+}
+.entry-word .noun-art {
+  width: 48px;
+  float: left;
+  margin: 1px 14px 0 0;
+}
+@media (max-width: 740px) {
+  .entry-word .noun-art {
+    width: 40px;
+    margin-right: 9px;
+  }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSite } from '../site'
 import { profiles } from '../languages'
 import type { Word } from '../model'
 import { displayText, loadTraditional } from '../reading'
@@ -11,7 +12,7 @@ const guideNames = {
   vowels: 'Vowel marks',
   furigana: 'Furigana',
   pinyin: 'Pinyin',
-}
+} as const
 
 const scriptTags: Record<string, string> = {
   traditional: 'zh-Hant',
@@ -101,6 +102,7 @@ export function ReadingTools({
   words: Word[]
   phonetics?: { checked: boolean; change: (value: boolean) => void }
 }) {
+  const { t } = useSite()
   const { scripts, selected, guideName, guides, changeGuides, changeScript, pending, error } = display
   const label = words.some(display.hasReading) ? guideName : undefined
   if (!scripts?.length && !label && !phonetics) return null
@@ -117,14 +119,14 @@ export function ReadingTools({
       )}
       {label && (
         <label>
-          <Toggle name={label} checked={guides} change={changeGuides} />
-          {label}
+          <Toggle name={t(label)} checked={guides} change={changeGuides} />
+          {t(label)}
         </label>
       )}
       {phonetics && (
         <label>
-          <Toggle name="Phonetics" {...phonetics} />
-          Phonetics
+          <Toggle name={t('Phonetics')} {...phonetics} />
+          {t('Phonetics')}
         </label>
       )}
       {pending && <small role="status">Loading Traditional Chinese…</small>}

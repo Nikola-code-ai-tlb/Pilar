@@ -1,5 +1,6 @@
 import { wordPattern, type Lesson, type Track } from './model.ts'
 import recordings from './content/starters.json' with { type: 'json' }
+import { sampleComparisons } from './content/comparisons.ts'
 
 type Gloss = [meaning: string, grammar: string, lemma?: string, context?: string]
 type Sample = Pick<Lesson, 'title' | 'bridges' | 'questions' | 'prompt'> & {
@@ -316,6 +317,13 @@ const translations = [
   'From the gallery we can also see the Parthenon.',
 ]
 
+const comparisonWords: Record<string, string> = {
+  es: 'le|Parthénon|est|un|temple|à|Athènes|même|le|toit|était|en|marbre|blanc|aujourd’hui|le|musée|expose|des sculptures|du|temple|depuis|la|salle|aussi|nous voyons|le|Parthénon',
+  fr: 'el|Partenón|es|un|templo|en|Atenas|hasta|el|techo|era|de|mármol|blanco|hoy|el|museo|expone|unas|esculturas|del|templo|desde|la|sala|nosotros|vemos|también|el|Partenón',
+  de: 'el|Partenón|es|un|templo|en|Atenas|hasta|el|techo|era|de|blanco|mármol|hoy|expone|el|museo|esculturas|del|templo|desde la|sala|desde allí|vemos|nosotros|también|el|Partenón',
+  it: 'el|Partenón|es|un|templo|en|Atenas|hasta|el|techo|era|de|mármol|blanco|hoy|el|museo|expone|esculturas|del|templo|desde la|sala|vemos|también|el|Partenón',
+}
+
 // Returning guests keep their lesson IDs, progress and saved words. Replace audio
 // and word timings together, and only for an unchanged, bundled sample.
 export function refreshStarterAudio(lesson: Lesson): Lesson {
@@ -360,7 +368,14 @@ export function starter(track: Track): Lesson {
       }),
     ),
   )
+  const parallel = track.target_lang === 'es' ? 'fr' : 'es'
   return {
+    ...sampleComparisons(words, {
+      [parallel]: [
+        samples[parallel].lines.flatMap((line) => line.split(/(?<=\.) /)),
+        comparisonWords[track.target_lang],
+      ],
+    }),
     id: crypto.randomUUID(),
     track_id: track.id,
     date: new Date().toLocaleDateString('sv-SE'),
@@ -368,6 +383,7 @@ export function starter(track: Track): Lesson {
     cefr: 'A1',
     title,
     translation: 'The Parthenon',
+    title_translations: { [parallel]: samples[parallel].title },
     source_topic: 'History & Archaeology',
     connector_id: 'acropolis',
     connector_source: 'Acropolis Museum',

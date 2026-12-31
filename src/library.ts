@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { accessToken, type Session } from './auth'
 import { publicUrl } from './article-url'
 import {
+  connectors,
+  topicGroups,
   topics,
   type Track,
   type Lesson,
@@ -173,12 +175,18 @@ async function localLesson(
   }
   if (simple && track.target_lang === 'ru' && track.baseline_cefr === 'A2') {
     const { sourceSamples } = await import('./content/sourceSamples')
+    // Match the same section the publisher would serve. A deliberate choice
+    // outside the current filters can still override them for one reading.
+    const forced = connectors.find((c) => c.id === choice.connector_id)
+    const tags = track.topic_tags || []
+    const override = forced && !forced.tags.some((tag) => tags.includes(tag))
     const bank = [...sourceSamples, ...lessons].filter(
       (l) =>
-        choice.connector_id ||
-        !track.topic_tags?.length ||
+        override ||
+        !tags.length ||
         !l.source_topic ||
-        track.topic_tags.includes(l.source_topic),
+        tags.includes(l.source_topic) ||
+        (tags.includes('Sports') && topicGroups['Sport & racing'].some((t) => t === l.source_topic)),
     )
     const offered = orderedConnectors(track, { ...choice, replace: current })
     const selected = offered
@@ -324,20 +332,51 @@ export function useLibrary(session: Session | null, sample: string) {
       }
     })
   }
-  async function swap(track: Track, current: Lesson, choice: Override, signal?: AbortSignal) {
+  async function requestLesson(
+    track: Track,
+    current: Lesson,
+    choice: Override,
+    mode: 'swap' | 'extra',
+    signal: AbortSignal,
+  ) {
     await writes.current
-    const lesson: Lesson = user
-      ? (await api(user, 'swap', { lesson_id: current.id, ...choice })).lesson
-      : await localLesson(data, track, choice, current, signal)
-    if (signal?.aborted && !user) return
+    const result: Lesson = user
+      ? (await api(user, mode, { lesson_id: current.id, ...choice })).lesson
+      : await localLesson(
+          data,
+          track,
+          choice,
+          mode === 'extra' ? { ...current, date: new Date().toLocaleDateString('sv-SE') } : current,
+          signal,
+        )
+    if (signal.aborted && !user) return
+    const lesson = mode === 'extra' ? { ...result, extra: true, superseded: true } : result
     setData((d) => ({
       ...d,
       lessons: [
         lesson,
         ...d.lessons
           .filter((l) => l.id !== lesson.id)
-          .map((l) => (l.id === current.id ? { ...l, superseded: true } : l)),
+          .map((l) => (mode === 'swap' && l.id === current.id ? { ...l, superseded: true } : l)),
       ],
+    }))
+    return lesson
+  }
+  async function addTranslation(lessonId: string, language: string) {
+    if (!user) throw new Error('Sign in to request a new translation.')
+    const result = await api(user, 'translation', { lesson_id: lessonId, language })
+    setData((d) => ({
+      ...d,
+      lessons: d.lessons.map((l) =>
+        l.id !== lessonId
+          ? l
+          : {
+              ...l,
+              word_translations: { ...l.word_translations, ...result.word_translations },
+              sentence_translations: { ...l.sentence_translations, ...result.sentence_translations },
+              title_translations: { ...l.title_translations, ...result.title_translations },
+            },
+      ),
     }))
   }
   async function saveWord(word: Word, lesson: Lesson, existing?: Entry, remove = false) {
@@ -357,9 +396,34 @@ export function useLibrary(session: Session | null, sample: string) {
       return { ...d, dictionary: remove ? rest : [entry, ...rest] }
     })
   }
-  async function saveProgress(entry: HistoryEntry) {
-    if (user) await api(user, 'history', { entry })
-    setData((d) => ({ ...d, history: [entry, ...d.history.filter((h) => h.lesson_id !== entry.lesson_id)] }))
+  async function saveProgress(entry: HistoryEntry, review = false) {
+    let result = entry
+    if (user) {
+      result = (await api(user, 'history', { entry, review })).entry
+    } else if (review && localGeneration()) {
+      const lesson = data.lessons.find((l) => l.id === entry.lesson_id)
+      const track = data.tracks.find((t) => t.id === lesson?.track_id)
+      if (lesson && track) {
+        const { cefr, paragraphs, questions, bridges, prompt } = lesson
+        const { target_lang, known_langs, language_variant } = track
+        const response = await localRequest(
+          'review',
+          {
+            lesson: { cefr, paragraphs, questions, bridges, prompt },
+            track: { target_lang, known_langs, language_variant },
+            entry: {
+              answers: entry.answers,
+              writing: entry.writing,
+              comprehension_score: entry.comprehension_score,
+            },
+          },
+          AbortSignal.timeout(125000),
+        ).catch(() => null)
+        const body = response?.ok ? await response.json().catch(() => null) : null
+        result = { ...entry, review: body?.review ?? { issue: 'unavailable' } }
+      }
+    }
+    setData((d) => ({ ...d, history: [result, ...d.history.filter((h) => h.lesson_id !== entry.lesson_id)] }))
   }
   return {
     user,
@@ -369,7 +433,8 @@ export function useLibrary(session: Session | null, sample: string) {
     openSample,
     delivery,
     preferences,
-    swap,
+    requestLesson,
+    addTranslation: user ? addTranslation : undefined,
     saveWord,
     saveProgress,
     issue,

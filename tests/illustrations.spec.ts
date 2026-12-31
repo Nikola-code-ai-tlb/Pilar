@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { lessonHero } from '../src/illustrations'
+import { lessons } from '../src/content'
+import { sourceSamples } from '../src/content/sourceSamples'
 import { topics } from '../src/model'
 
 const original = { title: 'Афинский Акрополь', topic: 'History & Archaeology', image: '/heroes/history.webp' }
-const science = { title: 'Тайна кристаллов', topic: 'Science & Nature', image: '/heroes/science.webp' }
-const technology = { title: 'Новые жесты', topic: 'Technology', image: '/heroes/technology.webp' }
-const literature = { title: 'Белый кролик', topic: 'Literature', image: '/heroes/literature.webp' }
+const science = { title: 'Тайна кристаллов', topic: 'Science & Nature', image: '/heroes/crystals.webp' }
+const technology = { title: 'Новые жесты', topic: 'Technology', image: '/heroes/gestures.webp' }
+const literature = { title: 'Белый кролик', topic: 'Literature', image: '/heroes/rabbit.webp' }
 
 test('every category has a distinct local engraving and a matching heading', () => {
   const track = { path_topic: 'History & Archaeology' }
@@ -25,6 +27,41 @@ test('every category has a distinct local engraving and a matching heading', () 
     '/heroes/news.webp',
   )
 })
+
+test('bundled stories have distinct subject art, including the history archive', () => {
+  const pictures = [...lessons, ...sourceSamples].map((lesson) => {
+    const hero = lessonHero(lesson, { path_topic: 'History & Archaeology' })
+    expect(existsSync('public' + hero.src)).toBe(true)
+    return hero.src
+  })
+  expect(new Set(pictures).size).toBe(pictures.length)
+})
+
+for (const width of [1440, 390])
+  test('noun engravings follow lookup, dictionary and reveal at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/?reader=1')
+    await page.getByRole('button', { name: 'колонны', exact: true }).click()
+    const art = page.locator('.word-body [data-noun="column"]')
+    await expect(art).toBeVisible()
+    await expect(art).toHaveCSS('background-image', /noun-bank\.webp/)
+    await page.getByRole('button', { name: 'Save to dictionary', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Saved to dictionary' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'стоит', exact: true }).click()
+    await expect(page.locator('.word-body .noun-art')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.reload()
+    if (width < 600) await page.getByRole('button', { name: 'Menu', exact: true }).click()
+    await page.getByRole('button', { name: 'Dictionary', exact: true }).click()
+    const entry = page.locator('.entry').first()
+    await expect(entry.locator('[data-noun="column"]')).toBeVisible()
+    await entry.click()
+    const revealed = page.getByRole('dialog').locator('[data-noun="column"]')
+    await expect(revealed).toHaveCount(0)
+    await page.getByRole('button', { name: 'Reveal word' }).click()
+    await expect(revealed).toBeVisible()
+  })
 
 test('lesson illustration follows source swaps, reload and earlier editions in History', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })

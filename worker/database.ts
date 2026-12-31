@@ -120,7 +120,7 @@ export class Account {
       this.all<Row>((sql) => sql`${released(sql, this.user)} order by available_at desc,superseded,id`),
       this.all<HistoryEntry>(
         (sql) => sql`
-        select lesson_id,comprehension_score,answers,missed_grammar,writing,shadowed,
+        select lesson_id,comprehension_score,answers,missed_grammar,writing,shadowed,review,
           to_char(completed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as completed_at
         from pilar.lesson_history where user_id = ${this.user} order by lesson_history.completed_at desc,lesson_id`,
       ),
@@ -132,6 +132,7 @@ export class Account {
       ),
     ])
     for (const entry of dictionary) if (entry.reading === null) delete entry.reading
+    for (const entry of history) if (entry.review === null) delete entry.review
     return { tracks: tracks.map(unpackTrack), lessons: lessons.map(unpack), history, dictionary }
   }
 
@@ -141,20 +142,66 @@ export class Account {
     return unpack(row)
   }
 
-  async forSwap(id: string) {
-    const replace = await this.lesson(id)
-    if (replace.superseded) throw new ApiError(409, 'This lesson has changed. Refresh your library.')
+  async track(id: string) {
     const [track] = await query<Track>(
       this.env,
       (sql) => sql`
       select ${trackColumns(sql)} from pilar.tracks
-      where user_id = ${this.user} and id = ${replace.track_id}`,
+      where user_id = ${this.user} and id = ${id}`,
     )
     if (!track) throw new ApiError(404, 'Track unavailable.')
+    return unpackTrack(track)
+  }
+
+  async reserveTranslation() {
+    const [reservation] = await query(
+      this.env,
+      (sql) => sql`
+      insert into pilar.translation_usage as usage (user_id, utc_day, attempts)
+      values (${this.user}, (now() at time zone 'UTC')::date, 1)
+      on conflict (user_id) do update set utc_day = excluded.utc_day,
+        attempts = case when usage.utc_day = excluded.utc_day then usage.attempts + 1 else 1 end
+      where usage.utc_day < excluded.utc_day or (usage.utc_day = excluded.utc_day and usage.attempts < 20)
+      returning attempts`,
+    )
+    if (!reservation) throw new ApiError(429, 'Daily translation limit reached. Try again after 00:00 UTC.')
+  }
+
+  async addTranslation(
+    id: string,
+    result: Pick<Lesson, 'word_translations' | 'sentence_translations' | 'title_translations'>,
+  ) {
+    // Merge in the database so two tabs adding different languages cannot
+    // overwrite each other's translations or a concurrent audio update.
+    const [row] = await query(
+      this.env,
+      (sql) => sql`
+      update pilar.lessons set content = content || jsonb_build_object(
+        'word_translations', coalesce(content->'word_translations', '{}'::jsonb) || ${JSON.stringify(result.word_translations)}::jsonb,
+        'sentence_translations', coalesce(content->'sentence_translations', '{}'::jsonb) || ${JSON.stringify(result.sentence_translations)}::jsonb,
+        'title_translations', coalesce(content->'title_translations', '{}'::jsonb) || ${JSON.stringify(result.title_translations ?? {})}::jsonb
+      ) where user_id = ${this.user} and id = ${id} and available_at <= now() returning id`,
+    )
+    if (!row) throw new ApiError(404, 'Lesson unavailable.')
+  }
+
+  async forSwap(id: string) {
+    const replace = await this.lesson(id)
+    if (replace.superseded) throw new ApiError(409, 'This lesson has changed. Refresh your library.')
+    const track = await this.track(replace.track_id)
     const memory = await this.lookback(track.id)
     if (memory.recent[0]?.day !== replace.day)
       throw new ApiError(409, 'Only the latest daily lesson can be swapped.')
-    return { replace, track: unpackTrack(track), memory }
+    return { replace, track, memory }
+  }
+
+  async manualUsage() {
+    const [usage] = await query<{ attempts: number }>(
+      this.env,
+      (sql) => sql`select attempts from pilar.generation_usage
+        where user_id = ${this.user} and utc_day = (now() at time zone 'UTC')::date`,
+    )
+    return usage?.attempts ?? 0
   }
 
   async reserveGeneration(
@@ -222,10 +269,19 @@ export class Account {
         this.env,
         (sql) => sql`
         select day,source_url,connector_id from pilar.lessons
-        ${scope(sql)} and available_at <= now() order by day desc,superseded limit 30`,
+        ${scope(sql)} and available_at <= now() order by day desc,superseded,available_at desc,id limit 30`,
       ),
     ])
     return { history, saved, recent }
+  }
+
+  async publishExtra(edition: Lesson, dailyId: string) {
+    const [row] = await query<{ date: string }>(
+      this.env,
+      (sql) =>
+        sql`select pilar.publish_extra(${this.user}, ${JSON.stringify(edition)}::jsonb, ${dailyId}::uuid)::text as date`,
+    )
+    return { ...edition, extra: true, superseded: true, date: row.date }
   }
 
   async publish(edition: Lesson, foundation?: Track, replacingId?: string, lease?: string) {
@@ -264,22 +320,42 @@ export class Account {
     )
   }
 
+  async reserveReview(trackId: string) {
+    // The upsert serializes simultaneous attempts, including retakes from different tabs.
+    const [profile] = await query<Pick<Track, 'target_lang' | 'known_langs' | 'language_variant'>>(
+      this.env,
+      (sql) => sql`
+        with reservation as (
+          insert into pilar.practice_usage as usage (user_id, utc_day, attempts)
+          values (${this.user}, (now() at time zone 'UTC')::date, 1)
+          on conflict (user_id) do update set utc_day = excluded.utc_day,
+            attempts = case when usage.utc_day = excluded.utc_day then usage.attempts + 1 else 1 end
+          where usage.utc_day < excluded.utc_day
+            or (usage.utc_day = excluded.utc_day and usage.attempts < 20)
+          returning user_id
+        )
+        select target_lang, known_langs, language_variant from pilar.tracks join reservation using (user_id)
+        where user_id = ${this.user} and id = ${trackId}`,
+    )
+    return profile
+  }
+
   async saveResult(lesson: Lesson, entry: HistoryEntry) {
     await query(
       this.env,
       (sql) => sql`
       insert into pilar.lesson_history(
         user_id,lesson_id,track_id,date,cefr,connector_source,comprehension_score,
-        answers,missed_grammar,writing,shadowed,completed_at
+        answers,missed_grammar,writing,shadowed,completed_at,review
       ) values (
         ${this.user},${lesson.id},${lesson.track_id},${lesson.date},${lesson.cefr},${lesson.connector_source},
         ${entry.comprehension_score},${entry.answers},${entry.missed_grammar},${entry.writing},
-        ${entry.shadowed},${entry.completed_at}
+        ${entry.shadowed},${entry.completed_at},${entry.review ? JSON.stringify(entry.review) : null}::jsonb
       )
       on conflict (user_id,lesson_id) do update set
         comprehension_score = excluded.comprehension_score, answers = excluded.answers,
         missed_grammar = excluded.missed_grammar, writing = excluded.writing,
-        shadowed = excluded.shadowed, completed_at = excluded.completed_at`,
+        shadowed = excluded.shadowed, completed_at = excluded.completed_at, review = excluded.review`,
     )
   }
 
