@@ -19,6 +19,7 @@ import { billingCheckout, billingPortal, billingStatus } from './billing.ts'
 import { billingOriginAllowed } from './billingPlan.ts'
 import { checkoutMarket } from './markets.ts'
 import { billingWebhook } from './billingWebhook.ts'
+import { isProductionHost, productionOrigin } from './domains.ts'
 import { runSchedule } from './scheduler.ts'
 import { authenticate } from './auth.ts'
 import { cleanAudio, deletion, reportLesson, requireVerified } from './accounts.ts'
@@ -246,6 +247,15 @@ const unavailable = new Map([
 async function handle(request: Request, env: Env & { PILAR_REVISION?: string }) {
   const url = new URL(request.url)
   const path = url.pathname
+  if (!path.startsWith('/api/')) {
+    if (
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      isProductionHost(url) &&
+      url.origin !== productionOrigin
+    )
+      return Response.redirect(productionOrigin + path + url.search, 308)
+    return env.ASSETS.fetch(request)
+  }
   // Liveness only. Never wake the database or disclose binding values for a probe.
   if (request.method === 'GET' && path === '/api/health') {
     const response = json({ ok: true })
@@ -253,10 +263,10 @@ async function handle(request: Request, env: Env & { PILAR_REVISION?: string }) 
       response.headers.set('X-Pilar-Revision', env.PILAR_REVISION)
     return response
   }
-  if (path.startsWith('/api/billing') && !billingOriginAllowed(env, url))
+  const webhook = request.method === 'POST' && path === '/api/billing/webhook'
+  if (path.startsWith('/api/billing') && !billingOriginAllowed(env, url, webhook))
     throw new ApiError(403, 'Billing is unavailable at this address.')
-  if (request.method === 'POST' && path === '/api/billing/webhook')
-    return json(await billingWebhook(env, request))
+  if (webhook) return json(await billingWebhook(env, request))
   const user = await authenticate(env, request)
   await requireVerified(env, user)
   if (request.method === 'GET' && path === '/api/billing') {

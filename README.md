@@ -6,7 +6,7 @@ Pilar is a daily language reader built with React 19, TanStack Start, Vite and T
 
 The homepage offers an audio preview and free samples in five languages. **Invite** shares a public sample. Try [Spanish](http://127.0.0.1:5173/?sample=es) locally. Signed-in readers go directly to their library and can pause or resume a track under **Track details**.
 
-[Open Pilar](https://pilar.nikolamarkovic-idea.workers.dev/) and join free with Google or email. Free accounts get up to five manual lesson requests per UTC day. [Pilar Plus](docs/billing.md) raises the limit to ten total for US$3 a month, including applicable tax. Starting a track, swapping a reading or requesting an extra lesson consumes one request, even if generation fails. At the Free limit, eligible readers can open Plus without starting a payment. Both plans depend on daily availability. Manage or cancel a subscription in **Profile & settings → Membership & billing**.
+[Open Pilar](https://hellopilar.com/) and join free with Google or email. Free accounts get up to five manual lesson requests per UTC day. [Pilar Plus](docs/billing.md) raises the limit to ten total for US$3 a month, including applicable tax. Starting a track, swapping a reading or requesting an extra lesson consumes one request, even if generation fails. At the Free limit, eligible readers can open Plus without starting a payment. Both plans depend on daily availability. Manage or cancel a subscription in **Profile & settings → Membership & billing**.
 
 ## Run locally
 

@@ -1,4 +1,5 @@
 import Stripe from 'stripe'
+import { isProductionHost, productionOrigin, workersOrigin } from './domains.ts'
 
 type BillingEnv = Env & {
   STRIPE_SECRET_KEY?: string
@@ -10,10 +11,10 @@ type BillingEnv = Env & {
   BILLING_MANAGED_APPROVED?: string
 }
 
-const productionHost = 'pilar.nikolamarkovic-idea.workers.dev'
-
-export function billingOriginAllowed(env: BillingEnv, url: URL) {
-  return !env.BILLING_ORIGIN || url.origin === env.BILLING_ORIGIN
+export function billingOriginAllowed(env: BillingEnv, url: URL, webhook = false) {
+  if (!env.BILLING_ORIGIN || url.origin === env.BILLING_ORIGIN) return true
+  // Stripe can still deliver signed events to its original endpoint during the move.
+  return webhook && env.BILLING_ORIGIN === productionOrigin && url.origin === workersOrigin
 }
 
 export function billingConfig(env: BillingEnv) {
@@ -33,7 +34,7 @@ export function billingConfig(env: BillingEnv) {
     !origin ||
     site !== origin.origin ||
     origin.protocol !== 'https:' ||
-    (origin.hostname.replace(/\.$/, '') === productionHost && key.includes('_test_'))
+    (isProductionHost(origin) && key.includes('_test_'))
   )
     return null
   const live = key.includes('_live_')

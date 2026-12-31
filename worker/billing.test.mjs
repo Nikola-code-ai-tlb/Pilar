@@ -27,15 +27,49 @@ test('billing defaults off, requires HTTPS and refuses incomplete credentials', 
   for (const site of ['http://pilar.invalid', 'https://attacker@pilar.invalid', 'https://pilar.invalid/foo'])
     assert.equal(billingConfig({ ...settings, BILLING_ORIGIN: site }), null)
   assert.equal(billingConfig({ ...settings, BILLING_CHECKOUT: 'yes' }).checkout, false)
-  const publicOrigin = 'https://pilar.nikolamarkovic-idea.workers.dev'
-  assert.equal(billingConfig({ ...settings, BILLING_ORIGIN: publicOrigin }), null)
+  const publicOrigin = 'https://hellopilar.com'
+  for (const site of [
+    publicOrigin,
+    publicOrigin + '.',
+    'https://www.hellopilar.com',
+    'https://pilar.nikolamarkovic-idea.workers.dev',
+  ])
+    assert.equal(billingConfig({ ...settings, BILLING_ORIGIN: site }), null)
   const live = {
     ...settings,
     BILLING_ORIGIN: publicOrigin,
     STRIPE_SECRET_KEY: settings.STRIPE_SECRET_KEY.replace('_test_', '_live_'),
   }
   assert.equal(billingConfig(live).checkout, false)
+  assert.equal(billingConfig(live).back, 'https://hellopilar.com/?reader=1&billing=')
   assert.equal(billingConfig({ ...live, BILLING_MANAGED_APPROVED: 'true' }).checkout, true)
+})
+
+test('only signed Stripe webhook POSTs still work at the old Worker billing address', async () => {
+  const old = 'https://pilar.nikolamarkovic-idea.workers.dev'
+  const env = {
+    ...settings,
+    BILLING_ORIGIN: 'https://hellopilar.com',
+    STRIPE_SECRET_KEY: settings.STRIPE_SECRET_KEY.replace('_test_', '_live_'),
+  }
+  const path = '/api/billing/webhook'
+  const body = JSON.stringify({ object: 'event', type: 'customer.created', livemode: true })
+  const signature = Stripe.webhooks.generateTestHeaderString({
+    payload: body,
+    secret: env.STRIPE_WEBHOOK_SECRET,
+  })
+  const send = (url, config = env, payload = body) =>
+    worker.fetch(
+      new Request(url, { method: 'POST', body: payload, headers: { 'stripe-signature': signature } }),
+      config,
+    )
+  assert.deepEqual(await (await send(old + path)).json(), { received: true })
+  assert.equal((await send(old + path, env, body + ' ')).status, 400)
+  assert.equal((await send(env.BILLING_ORIGIN + path)).status, 200)
+  assert.equal((await send('https://www.hellopilar.com' + path)).status, 403)
+  assert.equal((await send(old + path, settings)).status, 403)
+  assert.equal((await send(old + '/api/billing/checkout')).status, 403)
+  assert.equal((await worker.fetch(new Request(old + path), env)).status, 403)
 })
 
 test('verified account owns its hosted checkout, subscription lifecycle and billing portal', async (t) => {

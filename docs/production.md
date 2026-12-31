@@ -1,6 +1,12 @@
 # Pilar release guide
 
-[Pilar’s public site](https://pilar.nikolamarkovic-idea.workers.dev/) serves the homepage at `/`, shareable samples such as `/?sample=es` and the saved reader at `/?reader=1`. Signed-in readers open their library. [Pilar Plus](billing.md) raises the manual lesson limit from five to ten requests per UTC day for US$3 a month, including applicable tax. Both plans depend on daily availability and allow two active schedules.
+[Pilar’s public site](https://hellopilar.com/) serves the homepage at `/`, shareable samples such as `/?sample=es` and the saved reader at `/?reader=1`. Signed-in readers open their library. [Pilar Plus](billing.md) raises the manual lesson limit from five to ten requests per UTC day for US$3 a month, including applicable tax. Both plans depend on daily availability and allow two active schedules.
+
+## Domain and redirects
+
+Cloudflare manages `hellopilar.com` and `www.hellopilar.com` as custom domains of the existing `pilar` Worker. Keep both DNS bindings in Cloudflare and keep `workers_dev` enabled in Wrangler. The [Worker](../worker/index.ts) redirects public pages on `www` and `pilar.nikolamarkovic-idea.workers.dev` to the HTTPS site, including sample and reader queries. Static assets and API requests keep their own URLs.
+
+Keep `https://hellopilar.com` trusted in production Neon Auth. The Google callback stays at Neon. For local production builds, set both `VITE_PILAR_ORIGIN` and `BILLING_ORIGIN` to the HTTPS origin without a trailing slash. GitHub publishes the billing origin with each site release. Stripe returns readers to this origin. The old Worker still accepts signed Stripe webhook deliveries to prevent a gap during the move.
 
 ## Automatic production releases
 

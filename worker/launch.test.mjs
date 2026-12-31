@@ -4,6 +4,36 @@ import { launchSettings } from '../src/launch.ts'
 import { assetHeaders } from '../scripts/headers.mjs'
 import worker from './index.ts'
 
+test('production aliases redirect reader links and privacy pages to the exact HTTPS site', async () => {
+  for (const origin of ['https://pilar.nikolamarkovic-idea.workers.dev', 'https://www.hellopilar.com']) {
+    for (const [method, path] of [
+      ['GET', '/?sample=es'],
+      ['GET', '/?reader=1&billing=return&x=%2F%3F+x'],
+      ['HEAD', '/privacy'],
+    ]) {
+      const response = await worker.fetch(new Request(origin + path, { method }), {})
+      assert.equal(response.status, 308)
+      assert.equal(response.headers.get('location'), 'https://hellopilar.com' + path)
+    }
+    assert.equal((await worker.fetch(new Request(origin + '/api/health'), {})).status, 200)
+    assert.equal((await worker.fetch(new Request(origin + '/api/state'), {})).status, 401)
+  }
+})
+
+test('canonical pages, previews and non-navigation requests pass through to the asset binding', async () => {
+  for (const [method, url] of [
+    ['GET', 'https://hellopilar.com/?reader=1'],
+    ['HEAD', 'https://hellopilar.com/privacy'],
+    ['GET', 'https://preview.example.org/'],
+    ['POST', 'https://www.hellopilar.com/'],
+  ]) {
+    const request = new Request(url, { method })
+    const page = new Response(null, { headers: { 'Content-Security-Policy': "default-src 'self'" } })
+    const env = { ASSETS: { fetch: (input) => (input === request ? page : null) } }
+    assert.equal(await worker.fetch(request, env), page)
+  }
+})
+
 test('only the liveness probe is anonymous, and returns no configuration', async () => {
   const probe = await worker.fetch(new Request('https://pilar.example/api/health'), {})
   assert.equal(probe.status, 200)

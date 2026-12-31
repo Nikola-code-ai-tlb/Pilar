@@ -1,10 +1,14 @@
 import { chromium } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { loadEnv } from 'vite'
 
 // Exercise the actual prerendered client with its generated security policy.
 // Route every request locally, including a signed-out reply for connected builds.
 const site = 'https://pilar.example.test'
+const publicOrigin = process.argv.includes('--production')
+  ? loadEnv('production', process.cwd(), 'VITE_PILAR_ORIGIN').VITE_PILAR_ORIGIN
+  : undefined
 const headers = await readFile('dist/client/_headers', 'utf8')
 const csp = headers.match(/Content-Security-Policy: (.+)/)?.[1]
 assert.ok(csp)
@@ -78,7 +82,9 @@ try {
     await page.setViewportSize({ width, height: width > 768 ? 900 : 844 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
     await page.locator('.invite-trigger').click()
-    await page.getByLabel('Invitation link').waitFor()
+    const invitation = page.getByLabel('Invitation link')
+    await invitation.waitFor()
+    if (publicOrigin) assert.equal(await invitation.inputValue(), new URL('/?sample=es', publicOrigin).href)
     await page.keyboard.press('Escape')
   }
   await page.evaluate(() => globalThis.localStorage.setItem('pilar.theme', 'dark'))

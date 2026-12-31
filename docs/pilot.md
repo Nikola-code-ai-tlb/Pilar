@@ -1,6 +1,6 @@
 # Pilar’s first 10 readers
 
-Use the [public site](https://pilar.nikolamarkovic-idea.workers.dev/) for Google sign-in and [Pilar Plus](billing.md). The [email-only beta checklist](beta.md) is for a separate deployment without billing.
+Use the [public site](https://hellopilar.com/) for Google sign-in and [Pilar Plus](billing.md). The [email-only beta checklist](beta.md) is for a separate deployment without billing.
 
 **Start with free lessons and personal invitations.** The first question is whether people choose to read a second article on another day. They can try a sample without an account.
 
