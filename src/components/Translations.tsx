@@ -3,6 +3,7 @@ import { useSite } from '../site'
 import { isAvailable, profiles } from '../languages'
 import { readSetting, saveSetting } from '../storage'
 import { sentences } from '../text'
+import { needsTranslation, translatedText } from '../translationQuality'
 import type { Lesson, Track } from '../model'
 
 export function useTranslations(
@@ -31,6 +32,12 @@ export function useTranslations(
         (code) => isAvailable(code) && !locales.includes(code) && code !== track.target_lang,
       )
     : []
+  const shown = language === 'all' ? locales : [language]
+  const repairs = add
+    ? shown.filter(
+        (code) => code !== primary && isAvailable(code) && needsTranslation(lesson, track.target_lang, code),
+      )
+    : []
   function change(code: string) {
     select(code)
     saveSetting(key, code)
@@ -43,7 +50,9 @@ export function useTranslations(
     error,
     options,
     change,
-    shown: language === 'all' ? locales : [language],
+    shown,
+    repairs,
+    target: track.target_lang,
     async request(code: string) {
       if (!add || busy) return
       report('')
@@ -94,6 +103,11 @@ export function TranslationPicker({
       <label>
         {t('Article translation')} {locales.length === 1 ? <b>{languageName(language)}</b> : picker}
       </label>
+      {comparison.repairs.map((code) => (
+        <button key={code} className="text-button" disabled={busy} onClick={() => request(code)}>
+          {busy ? t('Translating…') : t('Repair translation')} · {languageName(code)}
+        </button>
+      ))}
       {options.length > 0 ? (
         <>
           <select
@@ -122,11 +136,11 @@ export function TranslationPicker({
               {busy ? t('Translating…') : t('Translate lesson')}
             </button>
           )}
-          {error && <small role="alert">{error}</small>}
         </>
       ) : (
         locales.length === 1 && <small>Choose more languages in New track to compare translations.</small>
       )}
+      {error && <small role="alert">{error}</small>}
     </div>
   )
 }
@@ -150,12 +164,16 @@ export function ParagraphTranslations({
   return (
     <div className={comparison.shown.length > 1 ? 'comparison-grid' : undefined}>
       {comparison.shown.map((code) => {
-        const translated = lines.map((line) => lesson.sentence_translations?.[code]?.[line])
-        const text =
-          code === comparison.primary && paragraph.translation
-            ? paragraph.translation
-            : translated.every(Boolean) &&
-              translated.join(profiles[code]?.segmentation === 'dictionary' ? '' : ' ')
+        const translated = lines.map((line) =>
+          translatedText(line, lesson.sentence_translations?.[code]?.[line], comparison.target, code),
+        )
+        const primaryText =
+          code === comparison.primary &&
+          translatedText(paragraph.text, paragraph.translation, comparison.target, code)
+        const text = primaryText
+          ? primaryText
+          : translated.every(Boolean) &&
+            translated.join(profiles[code]?.segmentation === 'dictionary' ? '' : ' ')
         return (
           <div className="translation" key={code}>
             {comparison.shown.length > 1 && <LanguageLabel code={code} />}
@@ -198,9 +216,13 @@ export function WordTranslations({
     meaning:
       lesson.word_translations?.[code]?.[index] ||
       (code === comparison.primary ? word.contextual_translation : undefined),
-    sentence:
+    sentence: translatedText(
+      word.source_sentence,
       lesson.sentence_translations?.[code]?.[word.source_sentence] ||
-      (code === comparison.primary ? legacy : undefined),
+        (code === comparison.primary ? legacy : undefined),
+      comparison.target,
+      code,
+    ),
   }))
   return (
     <>

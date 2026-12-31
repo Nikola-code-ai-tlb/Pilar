@@ -53,6 +53,10 @@ Choose the globe in the header or **Profile & settings → Site language**. The 
 
 Choose up to three known languages on a connected track. Open **Translation** beside **Aa** to switch the article language or choose **Compare all**. Word lookups share this selection. Connected readers can also use **Add a translation → Translate lesson** to save additional comparisons on that edition. It uses the existing recording and word boundaries, including on archived lessons. Each account can request up to 20 additional translations per UTC day, independently of the lesson allowance. The Russian demo includes Spanish and Serbian comparisons. Other public previews offer a second translation. Older material may only have the original title or one translation.
 
+### Reviewing an older lesson
+
+Reopen an edition in **History** to see its current cover and word illustrations. If an additional language has a missing sentence or one that repeats the source, choose it in **Article translation** and use **Repair translation**. Pilar keeps the previous word positions and reuses complete glosses. Repairs count toward the translation allowance. Existing scores stay attached to the original answers even when practice shows the choices in a different order.
+
 ## Optional sponsorships
 
 The [sponsored reading pilot](docs/sponsored-readings.md) includes a price experiment, example pitch, prospect list, disclosure guidance and setup. The optional reading follows completed practice. It does not consume a lesson request. Leave sponsor settings blank without an approved placement.

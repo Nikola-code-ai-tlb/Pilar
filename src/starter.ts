@@ -324,27 +324,54 @@ const comparisonWords: Record<string, string> = {
   it: 'el|Partenón|es|un|templo|en|Atenas|hasta|el|techo|era|de|mármol|blanco|hoy|el|museo|expone|esculturas|del|templo|desde la|sala|vemos|también|el|Partenón',
 }
 
-// Returning guests keep their lesson IDs, progress and saved words. Replace audio
-// and word timings together, and only for an unchanged, bundled sample.
+const parallelLanguage = (code: string) => (code === 'es' ? 'fr' : 'es')
+
+// Stored samples predate both the current recordings and the parallel readings.
+// Update the two independently, only when every word still lines up.
 export function refreshStarterAudio(lesson: Lesson): Lesson {
   const match = /^sample-(es|fr|it|de)$/.exec(lesson.track_id)
-  if (!match) return lesson
+  if (!match || lesson.connector_id !== 'acropolis') return lesson
   const code = match[1] as keyof typeof recordings
   const audio = recordings[code]
-  const lines = samples[code].lines
+  const sample = starterContent(code)
   if (
-    lesson.audio?.native.url !== '/audio/' + code + '-native.wav' ||
-    lesson.audio.native.url === audio.native.url ||
-    lesson.paragraphs.length !== lines.length ||
-    !lines.every((line, index) => line === lesson.paragraphs[index].text) ||
-    lesson.words.length !== audio.native.starts.length
+    lesson.title !== sample.title ||
+    lesson.paragraphs.length !== sample.paragraphs.length ||
+    !sample.paragraphs.every((line, i) => line.text === lesson.paragraphs[i].text) ||
+    lesson.words.length !== sample.words.length ||
+    !sample.words.every(
+      (word, i) =>
+        word.word_surface === lesson.words[i].word_surface &&
+        word.source_sentence === lesson.words[i].source_sentence &&
+        word.cloze_sentence === lesson.words[i].cloze_sentence,
+    )
   )
     return lesson
-  return { ...lesson, audio }
+  const refreshAudio =
+    lesson.audio?.native.url === '/audio/' + code + '-native.wav' &&
+    lesson.audio.native.url !== audio.native.url &&
+    lesson.words.length === audio.native.starts.length
+  const parallel = parallelLanguage(code)
+  const refreshComparison =
+    lesson.title_translations?.[parallel] !== sample.title_translations[parallel] ||
+    sample.word_translations[parallel].some(
+      (word, i) => lesson.word_translations?.[parallel]?.[i] !== word,
+    ) ||
+    Object.entries(sample.sentence_translations[parallel]).some(
+      ([sentence, text]) => lesson.sentence_translations?.[parallel]?.[sentence] !== text,
+    )
+  if (!refreshComparison) return refreshAudio ? { ...lesson, audio } : lesson
+  return {
+    ...lesson,
+    ...(refreshAudio && { audio }),
+    title_translations: { ...lesson.title_translations, ...sample.title_translations },
+    word_translations: { ...lesson.word_translations, ...sample.word_translations },
+    sentence_translations: { ...lesson.sentence_translations, ...sample.sentence_translations },
+  }
 }
 
-export function starter(track: Track): Lesson {
-  const sample = samples[track.target_lang]
+function starterContent(code: string) {
+  const sample = samples[code]
   if (!sample) throw new Error('There is no offline sample for this language.')
   const { title, lines, sounds, glossary, bridges, questions, prompt } = sample
   const words = lines.flatMap((line) =>
@@ -354,7 +381,7 @@ export function starter(track: Track): Lesson {
         const key = word_surface.toLowerCase()
         const [literal_translation, morphology_note, lemma = key, context = literal_translation] =
           glossary[key]
-        const viewpoint = track.target_lang === 'de' && key === 'aus' && sentence.startsWith('Vom')
+        const viewpoint = code === 'de' && key === 'aus' && sentence.startsWith('Vom')
         return {
           word_surface,
           lemma,
@@ -368,19 +395,11 @@ export function starter(track: Track): Lesson {
       }),
     ),
   )
-  const parallel = track.target_lang === 'es' ? 'fr' : 'es'
+  const parallel = parallelLanguage(code)
   return {
     ...sampleComparisons(words, {
-      [parallel]: [
-        samples[parallel].lines.flatMap((line) => line.split(/(?<=\.) /)),
-        comparisonWords[track.target_lang],
-      ],
+      [parallel]: [samples[parallel].lines.flatMap((line) => line.split(/(?<=\.) /)), comparisonWords[code]],
     }),
-    id: crypto.randomUUID(),
-    track_id: track.id,
-    date: new Date().toLocaleDateString('sv-SE'),
-    day: 1,
-    cefr: 'A1',
     title,
     translation: 'The Parthenon',
     title_translations: { [parallel]: samples[parallel].title },
@@ -395,6 +414,17 @@ export function starter(track: Track): Lesson {
     questions,
     shadow: lines[2],
     prompt,
+  } as const
+}
+
+export function starter(track: Track): Lesson {
+  return {
+    ...starterContent(track.target_lang),
+    id: crypto.randomUUID(),
+    track_id: track.id,
+    date: new Date().toLocaleDateString('sv-SE'),
+    day: 1,
+    cefr: 'A1',
     audio: recordings[track.target_lang as keyof typeof recordings],
   }
 }

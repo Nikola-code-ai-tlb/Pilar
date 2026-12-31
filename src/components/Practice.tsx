@@ -10,6 +10,19 @@ import { ErrorLine } from './Common'
 import { Sponsor } from './Community'
 import '../styles/practice.css'
 
+// Keep the lesson's original option indices for saved answers and grading. If
+// all three keys coincide, spread them across A, B and C in a stable order.
+function optionOrder({ id, questions }: Lesson) {
+  const rotate =
+    questions.length === 3 &&
+    questions.every((q) => q.options.length === 3 && q.answer === questions[0].answer)
+  const seed = Array.from(id).reduce((sum, char) => sum + char.charCodeAt(0), 0)
+  return questions.map((q, i) => {
+    const offset = rotate ? seed + i * (seed % 2 ? 1 : 2) : 0
+    return q.options.map((_, slot) => (slot + offset) % q.options.length)
+  })
+}
+
 function Feedback({
   review,
   score,
@@ -90,6 +103,7 @@ export function Practice({
   const available = !!user || (!launch.connected && localGeneration())
   const feedback = completed?.review
   const score = lesson.questions.filter((q, i) => answers[i] === q.answer).length
+  const order = optionOrder(lesson)
   const ready = answers.every((a) => a >= 0)
   async function submit(requestReview: boolean) {
     setBusy(true)
@@ -125,7 +139,7 @@ export function Practice({
           <legend {...display.target}>
             {i + 1}. {display.text(q.question)}
           </legend>
-          {q.options.map((o, j) => (
+          {order[i].map((j, slot) => (
             <button
               key={j}
               className="option"
@@ -134,8 +148,8 @@ export function Practice({
               disabled={answers[i] !== -1}
               onClick={() => answer(answers.map((a, n) => (n === i ? j : a)))}
             >
-              <span>{'ABCDEF'[j]}</span>
-              <bdi>{display.text(o)}</bdi>
+              <span>{'ABCDEF'[slot]}</span>
+              <bdi>{display.text(q.options[j])}</bdi>
               {answers[i] !== -1 && j === q.answer && <Check />}
             </button>
           ))}

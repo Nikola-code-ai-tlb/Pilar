@@ -79,7 +79,12 @@ export async function publisherImage(
   }
 }
 
-async function illustrate(ai: Ai, lesson: Lesson) {
+export type CoverLesson = Pick<
+  Lesson,
+  'id' | 'title' | 'translation' | 'source_url' | 'connector_id' | 'source_topic'
+>
+
+async function illustrate(ai: Ai, lesson: CoverLesson) {
   // Use the adapted titles only. The source title can be a verbatim private snippet.
   const topic = [lesson.source_topic, lesson.translation, lesson.title]
     .filter(Boolean)
@@ -91,7 +96,7 @@ async function illustrate(ai: Ai, lesson: Lesson) {
       prompt:
         'An editorial copperplate engraving for a language textbook. Illustrate one concrete object or place central to the topic ' +
         JSON.stringify(topic) +
-        '. A single, striking, horizontal vignette, detailed indigo crosshatching and stippled shadows, one pale mauve sun behind the silhouette. White background and wide white margins. Calm and family friendly. Objects and landscapes only. No text, people, logos, borders or photographs.',
+        '. A single horizontal vignette filling the image width, centered in the middle half of the page. Detailed indigo crosshatching and stippled shadows, one pale mauve sun behind the silhouette. White paper with narrow side margins. Calm and family friendly. Objects and landscapes only. No text, people, logos, borders or photographs.',
       steps: 4,
     },
     { signal: AbortSignal.timeout(12000) },
@@ -106,7 +111,7 @@ async function illustrate(ai: Ai, lesson: Lesson) {
 export async function saveArtwork(
   env: Env,
   user: string,
-  lesson: Lesson,
+  lesson: CoverLesson,
   link?: string,
 ): Promise<Lesson['artwork']> {
   try {

@@ -13,6 +13,7 @@ import {
   orderFor,
 } from '../src/model.ts'
 import { isAvailable, languageSelectionIssue } from '../src/languages.ts'
+import { needsTranslation } from '../src/translationQuality.ts'
 import { Account, ApiError } from './database.ts'
 import { billingCheckout, billingPortal, billingStatus } from './billing.ts'
 import { billingOriginAllowed } from './billingPlan.ts'
@@ -28,6 +29,7 @@ import { clean } from './connectors/extract.ts'
 import { publicUrl } from './connectors/network.ts'
 import { audioKey, discardAudio, narrate } from './speech.ts'
 import { artworkResponse, saveArtwork } from './artwork.ts'
+import { refreshArchivedCovers } from './archiveArtwork.ts'
 
 function requireInput(ok: unknown, message = 'Invalid input.'): asserts ok {
   if (!ok) throw new ApiError(400, message)
@@ -390,15 +392,15 @@ async function handle(request: Request, env: Env & { PILAR_REVISION?: string }) 
         isAvailable(code) && code !== track.target_lang && code !== track.known_langs[0],
         'Choose another translation language.',
       )
-      if (!lesson.sentence_translations?.[code] || !lesson.word_translations?.[code]) {
+      if (needsTranslation(lesson, track.target_lang, code)) {
         await account.reserveTranslation()
         const result = await translateLesson(env.AI, lesson, track, code)
         await account.addTranslation(lesson.id, result)
         return json(result)
       }
       return json({
-        sentence_translations: { [code]: lesson.sentence_translations[code] },
-        word_translations: { [code]: lesson.word_translations[code] },
+        sentence_translations: { [code]: lesson.sentence_translations![code] },
+        word_translations: { [code]: lesson.word_translations![code] },
         title_translations: { [code]: lesson.title_translations?.[code] },
       })
     }
@@ -440,6 +442,9 @@ export default {
       const lesson = await publish(env, account, track, await account.lookback(track.id), {}, track.lease)
       console.log(JSON.stringify({ event: 'drum_ready', day: lesson.day }))
     })
-    await Promise.all([cleanup, delivery])
+    const covers = refreshArchivedCovers(env).catch(() => {
+      console.error(JSON.stringify({ event: 'archive_artwork_failed' }))
+    })
+    await Promise.all([cleanup, delivery, covers])
   },
 } satisfies ExportedHandler<Env>

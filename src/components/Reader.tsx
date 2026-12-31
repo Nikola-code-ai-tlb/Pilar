@@ -23,6 +23,7 @@ import { passageParts } from '../text'
 import { profiles } from '../languages'
 import type { SaveWord, Override } from '../library'
 import { lessonHero } from '../illustrations'
+import { translatedText } from '../translationQuality'
 import { LessonArtwork, NounIllustration } from './Artwork'
 import { SourceShelf, SourceBadge, type Sources } from './Sources'
 import { useSpeech, type Speech } from './useSpeech'
@@ -71,7 +72,14 @@ export function Reader(props: Props) {
   const [phonetic, setPhonetic] = useState(false)
   const [translate, setTranslate] = useState(false)
   const comparison = useTranslations(lesson, track, props.addTranslation)
-  const title = translate && lesson.title_translations?.[comparison.language]
+  const title =
+    translate &&
+    translatedText(
+      lesson.title,
+      lesson.title_translations?.[comparison.language],
+      track.target_lang,
+      comparison.language,
+    )
   const [size, resize] = useState(() => Number(readSetting('pilar.size')) || 1)
   const [tab, setTab] = useState('read')
   const compact = useSyncExternalStore(subscribeToSize, isCompact, () => false)

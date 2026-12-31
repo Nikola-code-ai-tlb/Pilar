@@ -11,6 +11,7 @@ import { matchesScript, profiles, variantFor } from '../src/languages.ts'
 import { stripMarks } from '../src/marks.ts'
 import { illustratedGloss, nouns } from '../src/nouns.ts'
 import { wordMatches } from '../src/text.ts'
+import { isCopiedTranslation } from '../src/translationQuality.ts'
 import { type Draft, parseDraft, parseGlossary, splitWords, sentences, wordReading } from './markdown.ts'
 import {
   contentIssues,
@@ -324,7 +325,7 @@ Each glossary row must have these columns: ${fields}. For names or numbers, repe
 ${guidance}
 In SENTENCE_TRANSLATIONS, keep the sentence ID and replace ? with a complete ${to} translation. Omit sections absent from the template.`
   return `Translate the ${from} text into ${to}. For an uninflected word use its original form as the lemma. Never give a dash in place of a word or meaning.
-First, for EACH of the ${count} input tokens [id, word, sentence number] give ONE row: ${fields}. Keep ids and words unchanged. Include repeated words, one per row. Then translate each whole sentence into ${to}.
+First, for EACH of the ${count} input tokens [id, word, sentence number] give ONE row: ${fields}. Keep ids and words unchanged. Include repeated words, one per row. Then translate each whole sentence into ${to}. Only names and numbers may stay unchanged. Use ${to} for every sentence, including the last.
 ${guidance}
 Example format with English translations. Write your own rows for ${from} to ${to}, beginning with ===KEY_GLOSSARY===.
 ===KEY_GLOSSARY===
@@ -337,11 +338,90 @@ type Annotations = Required<Pick<Lesson, 'words' | 'sentence_translations' | 'wo
   Pick<Lesson, 'title_translations'>
 
 export async function translateLesson(ai: LanguageModel, lesson: Lesson, track: Track, language: string) {
+  const meanings = lesson.word_translations?.[language]
+  if (
+    meanings?.length === lesson.words.length &&
+    meanings.every((word) => typeof word === 'string' && word.trim() && word.trim() !== '?')
+  ) {
+    // An older comparison may need just one sentence. Retain the original
+    // token indexes and all good translations without a second glossary pass.
+    const lines = [...new Set(lesson.words.map((word) => word.source_sentence))]
+    const saved = lesson.sentence_translations?.[language]
+    const rows = new Map(lines.map((line, i) => [i, saved?.[line] ?? '']))
+    const translated = await completeSentences(ai, lesson, track, language, lines, rows, true)
+    const title = lesson.title_translations?.[language]
+    return {
+      sentence_translations: { [language]: translated },
+      word_translations: { [language]: meanings },
+      title_translations: title ? { [language]: title } : undefined,
+    }
+  }
   const { sentence_translations, word_translations, title_translations } = await annotate(ai, lesson, track, {
     language,
     words: lesson.words,
   })
   return { sentence_translations, word_translations, title_translations }
+}
+
+function alignedLines(paragraph: Lesson['paragraphs'][number]): [string, string][] {
+  const source = sentences(paragraph.text)
+  const translated = sentences(paragraph.translation)
+  if (source.length !== translated.length) return []
+  return source.map((line, i) => [line, translated[i]])
+}
+
+// The model can return valid word glosses but echo a complete sentence. Repair
+// those IDs once per lesson, including sentences that straddle glossary batches.
+async function completeSentences(
+  ai: LanguageModel,
+  draft: Draft,
+  track: Track,
+  language: string,
+  lines: string[],
+  translations: Map<number, string>,
+  required: boolean,
+) {
+  const target = track.target_lang
+  const valid = (id: number, text?: string) =>
+    typeof text === 'string' &&
+    !!text.trim() &&
+    text.trim() !== '?' &&
+    text.length <= 1400 &&
+    !isCopiedTranslation(lines[id], text, target, language)
+  const missing = lines.map((_, i) => i).filter((i) => !valid(i, translations.get(i)))
+  for (const i of missing) translations.delete(i)
+
+  // The passage draft provides an independent version in the primary language
+  // only. Never guess the correspondence across unmatched sentence boundaries.
+  if (missing.length && language === track.known_langs[0]) {
+    for (const [line, text] of draft.paragraphs.flatMap(alignedLines)) {
+      const id = lines.indexOf(line)
+      if (missing.includes(id) && valid(id, text)) translations.set(id, text)
+    }
+  }
+
+  const to = profiles[language].name
+  const instruction = `Translate each numbered ${profiles[target].name} sentence fully into ${to}. The previous attempt copied the original text. Translate all verbs and prose, preserving proper names and numbers. Use the title only for context.
+Return only ===SENTENCE_TRANSLATIONS=== followed by one row per requested ID in the supplied template. Replace ? with the complete ${to} sentence. Keep IDs unchanged.`
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ids = missing.filter((i) => !translations.has(i))
+    if (!ids.length) break
+    const input = {
+      target,
+      language,
+      title: draft.title,
+      sentences: ids.map((i) => [i, lines[i]]),
+      template: ['===SENTENCE_TRANSLATIONS===', ...ids.map((i) => `${i} | ?`)].join('\n'),
+    }
+    const output = await generate(ai, instruction, input, 256 + 96 * ids.length).catch(() => '')
+    const result = parseGlossary(output, [], [], ids)
+    for (const i of ids) {
+      const text = result.translations.get(i)
+      if (text && valid(i, text)) translations.set(i, text)
+    }
+  }
+  if (required && translations.size !== lines.length) throw new Error('missing_sentence_translation')
+  return Object.fromEntries(Array.from(translations, ([i, text]) => [lines[i], text]))
 }
 
 async function annotate(
@@ -409,7 +489,12 @@ async function annotate(
           track.target_lang,
         )
         const translatedTitle = title && result.translations.get(lines.length)
-        if (translatedTitle && translatedTitle !== '?' && translatedTitle.length <= 500)
+        if (
+          translatedTitle &&
+          translatedTitle !== '?' &&
+          translatedTitle.length <= 500 &&
+          !isCopiedTranslation(draft.title, translatedTitle, track.target_lang, language)
+        )
           titles[language] = translatedTitle
         for (const i of pending) {
           const meaning = result.contexts.get(i)
@@ -430,8 +515,18 @@ async function annotate(
       if (ids.some(missing)) throw new Error('missing_token_gloss')
       if (sentencesInChunk.some(untranslated)) throw new Error('missing_sentence_translation')
     }
+    // A new lesson can still use its primary translation and any valid secondary
+    // rows. Explicit translation requests must either deliver every row or fail.
     word_translations[language] = meanings
-    sentence_translations[language] = Object.fromEntries(lines.map((line, i) => [line, translations.get(i)!]))
+    sentence_translations[language] = await completeSentences(
+      ai,
+      draft,
+      track,
+      language,
+      lines,
+      translations,
+      primary || !!extra,
+    )
   }
   return {
     words,
@@ -614,8 +709,14 @@ export async function compose(
   } else if (beginner && !groundedOpening(draft, track.target_lang)) {
     draft.questions[0] = recallQuestion(annotations, track, annotations.words[0].source_sentence)
   }
+  const copied = (text: string, translated: string) =>
+    isCopiedTranslation(text, translated, track.target_lang, track.known_langs[0])
   for (const paragraph of draft.paragraphs) {
-    if (!paragraph.translation)
+    if (
+      !paragraph.translation ||
+      copied(paragraph.text, paragraph.translation) ||
+      alignedLines(paragraph).some(([text, translated]) => copied(text, translated))
+    )
       paragraph.translation = sentences(paragraph.text)
         .map((s) => annotations.sentence_translations[track.known_langs[0]][s])
         .join(profiles[track.known_langs[0]].segmentation === 'dictionary' ? '' : ' ')

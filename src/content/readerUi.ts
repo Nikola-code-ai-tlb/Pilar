@@ -1,5 +1,13 @@
 // Order matches the locale tuple in site.tsx.
 export const readerMessages = {
+  'Repair translation': [
+    'Corregir traducción',
+    'Corriger la traduction',
+    'Übersetzung korrigieren',
+    'Correggi traduzione',
+    'Исправить перевод',
+    'Исправи превод',
+  ],
   'Your extra lesson is ready in History.': [
     'Tu lección extra está en el historial.',
     'Votre leçon supplémentaire est prête dans l’historique.',

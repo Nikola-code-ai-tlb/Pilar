@@ -12,6 +12,12 @@ If there is no usable source image, the Worker makes one [FLUX.1 schnell](https:
 
 Pilar stores the cover privately with the recording. The browser fetches it from an authenticated same-origin endpoint. See [setup and usage](backend.md#lesson-images). Local Ollama development can use source images via the DNS-checked local transport. It caches up to 16 covers in memory, then falls back to local engravings on eviction or restart. Local generation does not call Workers AI.
 
+## Updating an archive
+
+The scheduled Worker can fill missing covers on released lessons, including extra readings and earlier versions. Queue reviewed lesson and owner IDs in `pilar.archive_artwork` after checking the target and a recovery point. Supply an optional public publisher image URL for built-in sources. For pasted content and unavailable publisher images it uses the adapted titles. The queue is private and has no browser endpoint.
+
+Every 15 minutes the Worker takes up to ten requests, processing two at once. A successful save merges only the artwork type into the existing lesson and removes its queue entry. The job skips existing covers, future deliveries and accounts awaiting deletion. A failed item has up to three attempts, then stays in the queue for inspection. This uses no learner request slots. Verify both the saved cover type and its private object before closing the update.
+
 ## Illustrated words
 
 The [local picture bank](../public/noun-bank.webp) contains 72 original spot engravings. [The index](../src/nouns.ts) lists them in reading order, six across. The glossary can mark a concrete noun with a matching picture ID in any language. Older and bundled glosses use exact noun meanings, including aliases such as “pillar” for “column”. When there is no match the word stays text-only. The dictionary shows the picture beside the entry and again after **Reveal word**. It stays hidden during recall. Looking up words makes no model requests.
