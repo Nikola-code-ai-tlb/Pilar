@@ -57,6 +57,27 @@ export function LessonArtwork({
                 <feFuncB type="table" tableValues=".18 .32 .46 .73 .86 1" />
               </feComponentTransfer>
             </filter>
+            {/* Remove the surrounding white paper in dark mode. Nearby ink keeps
+                fine highlights opaque so faces and shaded objects retain their depth. */}
+            <filter id="cover-ink-dark" colorInterpolationFilters="sRGB">
+              <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.21 -.72 -.07 1 0" />
+              <feComponentTransfer>
+                <feFuncA type="linear" slope="8" intercept="-.29" />
+              </feComponentTransfer>
+              <feMorphology operator="dilate" radius="4" />
+              <feMorphology operator="erode" radius="4" />
+              <feGaussianBlur stdDeviation="1.3" />
+              <feComponentTransfer result="paperMask">
+                <feFuncA type="linear" slope="1.65" intercept="-.46" />
+              </feComponentTransfer>
+              <feColorMatrix in="SourceGraphic" type="saturate" values="0.08" />
+              <feComponentTransfer>
+                <feFuncR type="table" tableValues=".015 .12 .34 .57 .76 .91" />
+                <feFuncG type="table" tableValues=".01 .09 .25 .44 .64 .83" />
+                <feFuncB type="table" tableValues=".045 .18 .43 .67 .83 .95" />
+              </feComponentTransfer>
+              <feComposite in2="paperMask" operator="in" />
+            </filter>
           </defs>
         </svg>
       )}

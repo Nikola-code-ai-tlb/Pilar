@@ -4,9 +4,15 @@
   max-height: 192px;
   object-fit: contain;
   mask-image:
-    linear-gradient(to right, transparent, black 6% 94%, transparent),
-    linear-gradient(to bottom, transparent, black 7% 93%, transparent);
+    linear-gradient(to right, transparent 1.5%, black 7% 93%, transparent 98.5%),
+    linear-gradient(to bottom, transparent 1.5%, black 7% 93%, transparent 98.5%);
   mask-composite: intersect;
+}
+[data-theme='dark']
+  .lesson-hero
+  .engraving:is([data-art='reference'], [data-art='subject'], [data-art='generated']) {
+  filter: url('#cover-ink-dark');
+  opacity: 1;
 }
 .lesson-hero .engraving[data-art='generated'] {
   aspect-ratio: 1.7;
