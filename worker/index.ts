@@ -232,11 +232,16 @@ const unavailable = new Map([
   ['speech_configuration', 'Speech generation is unavailable.'],
   ['database_unavailable', 'The library is unavailable. Refresh before trying again.'],
 ])
-async function handle(request: Request, env: Env) {
+async function handle(request: Request, env: Env & { PILAR_REVISION?: string }) {
   const url = new URL(request.url)
   const path = url.pathname
   // Liveness only. Never wake the database or disclose binding values for a probe.
-  if (request.method === 'GET' && path === '/api/health') return json({ ok: true })
+  if (request.method === 'GET' && path === '/api/health') {
+    const response = json({ ok: true })
+    if (env.PILAR_REVISION && /^[a-f0-9]{40}$/.test(env.PILAR_REVISION))
+      response.headers.set('X-Pilar-Revision', env.PILAR_REVISION)
+    return response
+  }
   if (path.startsWith('/api/billing') && !billingOriginAllowed(env, url))
     throw new ApiError(403, 'Billing is unavailable at this address.')
   if (request.method === 'POST' && path === '/api/billing/webhook')
@@ -260,11 +265,20 @@ async function handle(request: Request, env: Env) {
     const data = await account.state(url.searchParams.get('ifLessons'))
     return data ? json(data) : new Response(null, { status: 204 })
   }
-  const audio = path.match(/^\/api\/audio\/([^/]+)\/(slow|native)$/)
+  const audio = path.match(/^\/api\/audio\/([^/]+)\/([^/]+)$/)
   if (request.method === 'GET' && audio) {
     const id = uuid(audio[1])
-    await account.lesson(id)
-    const file = await env.AUDIO.get(audioKey(user, id, audio[2] === 'slow' ? 'slow' : 'native'))
+    const recording = audio[2]
+    if (recording !== 'native' && recording !== 'slow' && recording !== 'elevenlabs')
+      throw new ApiError(404, 'Audio unavailable.')
+    const lesson = await account.lesson(id)
+    // An upgrade can be staged in R2 before the lesson's new timings are published.
+    if (
+      recording === 'elevenlabs' &&
+      (lesson.audio?.native?.provider !== 'elevenlabs' || lesson.audio.native.url !== path)
+    )
+      throw new ApiError(404, 'Audio unavailable.')
+    const file = await env.AUDIO.get(audioKey(user, id, recording))
     if (!file) throw new ApiError(404, 'Audio unavailable.')
     return new Response(file.body, {
       headers: {

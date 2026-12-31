@@ -15,6 +15,16 @@ test('only the liveness probe is anonymous, and returns no configuration', async
   }
 })
 
+test('the health probe exposes only a valid release commit in its revision header', async () => {
+  for (const revision of ['a'.repeat(40), undefined, 'bad-value']) {
+    const response = await worker.fetch(new Request('https://pilar.example/api/health'), {
+      PILAR_REVISION: revision,
+    })
+    assert.equal(response.headers.get('x-pilar-revision'), revision?.length === 40 ? revision : null)
+    assert.deepEqual(await response.json(), { ok: true })
+  }
+})
+
 test('connected clients require a public HTTPS Auth endpoint', () => {
   const auth = 'https://branch.neonauth.example/db/auth'
   assert.doesNotThrow(() => launchSettings({ VITE_NEON_AUTH_URL: auth }))

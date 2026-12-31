@@ -409,7 +409,7 @@ export default function Workspace({
             {page === 0 && (
               <Reader
                 user={user}
-                key={lesson.id}
+                key={lesson.id + ':' + (lesson.audio?.native.url ?? '')}
                 {...{ track, lesson, dictionary, saveWord, saveProgress, sources, choose }}
                 completed={completed.find((h) => h.lesson_id === lesson.id)}
                 today={current.id === lesson.id}

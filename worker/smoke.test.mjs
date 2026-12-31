@@ -123,14 +123,16 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
   const issuer = 'https://auth.example.invalid'
   const { publicKey, privateKey } = await generateKeyPair('EdDSA', { extractable: true })
   const signingKey = { ...(await exportJWK(publicKey)), alg: 'EdDSA', kid: 'test' }
-  const token = await new SignJWT({})
-    .setProtectedHeader({ alg: 'EdDSA', kid: 'test' })
-    .setSubject(user)
-    .setIssuer(issuer)
-    .setAudience(issuer)
-    .setIssuedAt()
-    .setExpirationTime('15m')
-    .sign(privateKey)
+  const sign = (subject) =>
+    new SignJWT({})
+      .setProtectedHeader({ alg: 'EdDSA', kid: 'test' })
+      .setSubject(subject)
+      .setIssuer(issuer)
+      .setAudience(issuer)
+      .setIssuedAt()
+      .setExpirationTime('15m')
+      .sign(privateKey)
+  const token = await sign(user)
   const sounds = new Map()
   const sample = 'Это старый город. Здесь есть большой красивый храм.'
   const draft = {
@@ -199,7 +201,7 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
     },
     AUDIO: {
       put: (id, file) => sounds.set(id, file),
-      get: (id) => ({ body: sounds.get(id) }),
+      get: (id) => (sounds.has(id) ? { body: sounds.get(id) } : null),
       delete: (ids) => ids.forEach((id) => sounds.delete(id)),
     },
   }
@@ -238,11 +240,11 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
     }
     throw new Error('Unexpected fetch ' + url)
   })
-  const api = (path, data) =>
+  const api = (path, data, credential = token) =>
     worker.fetch(
       new Request('https://app.invalid/api/' + path, {
         method: data ? 'POST' : 'GET',
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        headers: { Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       }),
       env,
@@ -427,6 +429,36 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
   assert.deepEqual(new Set(sounds.keys()), released)
   assert.equal((await delivery(false)).status, 200)
   assert.equal((await library()).tracks[0].paused, false)
+
+  // An existing lesson switches to its staged recording only when its new metadata is released.
+  const upgrade = 'audio/' + edition.id + '/elevenlabs'
+  const key = user + '/' + edition.id + '/elevenlabs.wav'
+  sounds.set(key, 'new wav')
+  assert.equal((await api(upgrade)).status, 404)
+  const setNarration = async (url) => {
+    const native = { ...edition.audio.native, url, provider: 'elevenlabs' }
+    const audio = { native, slow: { ...native, playbackRate: 0.75 } }
+    await db.query("update pilar.lessons set content = jsonb_set(content, '{audio}', $1) where id = $2", [
+      audio,
+      edition.id,
+    ])
+  }
+  await setNarration(edition.audio.native.url)
+  assert.equal((await api(upgrade)).status, 404)
+  await setNarration('/api/' + upgrade)
+  const other = crypto.randomUUID()
+  await db.query('insert into neon_auth."user" values ($1)', [other])
+  assert.equal((await api(upgrade, undefined, await sign(other))).status, 404)
+  assert.equal((await worker.fetch(new Request('https://app.invalid/api/' + upgrade), env)).status, 401)
+  const playback = await api(upgrade)
+  assert.equal(playback.headers.get('Vary'), 'Authorization')
+  assert.equal(await playback.text(), 'new wav')
+  for (const speed of ['native', 'slow'])
+    assert.equal(await (await api('audio/' + edition.id + '/' + speed)).text(), 'wav')
+  await db.query("update pilar.lessons set available_at = now() + interval '1 day' where id = $1", [
+    edition.id,
+  ])
+  assert.equal((await api(upgrade)).status, 404)
   await db.query('delete from neon_auth."user" where id=$1', [user])
   assert.equal((await api('state')).status, 403)
   assert.deepEqual((await db.query('select * from pilar.lesson_reports')).rows, [])

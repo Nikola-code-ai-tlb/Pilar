@@ -1,0 +1,76 @@
+name: Deploy Pilar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pilar-production
+  cancel-in-progress: false
+
+jobs:
+  production:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Nikola-code-ai-tlb/Pilar'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://pilar.nikolamarkovic-idea.workers.dev
+    env:
+      VITE_PILAR_ORIGIN: https://pilar.nikolamarkovic-idea.workers.dev
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check production migration history
+        env:
+          APPLIED_TREE: ${{ vars.NEON_MIGRATIONS_TREE }}
+        run: |
+          if [[ "$(git rev-parse HEAD:neon/migrations)" != "$APPLIED_TREE" ]]; then
+            echo "::error::Apply and verify the Neon migrations first. See docs/production.md."
+            exit 1
+          fi
+      - name: Install locked dependencies
+        run: |
+          npm install --global --ignore-scripts pnpm@9.15.9
+          pnpm install --frozen-lockfile
+      - name: Check types, lint, database and Worker
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test:db
+          pnpm test:worker
+      - name: Build and test the connected site
+        env:
+          VITE_NEON_AUTH_URL: ${{ secrets.VITE_NEON_AUTH_URL }}
+          VITE_CONTACT_EMAIL: ${{ secrets.VITE_CONTACT_EMAIL }}
+          VITE_GOOGLE_AUTH: 'true'
+          VITE_BILLING: 'true'
+        run: |
+          test -n "$VITE_NEON_AUTH_URL" && test -n "$VITE_CONTACT_EMAIL" || exit 1
+          pnpm exec playwright install --with-deps chromium
+          pnpm build:production
+          git diff --exit-code --quiet
+      - name: Guard against stale releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Publish the Worker and site together
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node scripts/cloudflare-release.mjs preflight
+          pnpm exec wrangler deploy --var "PILAR_REVISION:$GITHUB_SHA" --message "GitHub $GITHUB_SHA"
+      - name: Verify the live revision and HTML
+        run: node scripts/cloudflare-release.mjs verify

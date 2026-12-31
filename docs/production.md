@@ -2,6 +2,16 @@
 
 [Pilar’s public site](https://pilar.nikolamarkovic-idea.workers.dev/) serves the homepage at `/`, shareable samples such as `/?sample=es` and the saved reader at `/?reader=1`. Signed-in readers open their library. [Pilar Plus](billing.md) raises the manual lesson limit from five to ten requests per UTC day for US$3 a month, including applicable tax. Both plans depend on daily availability and allow two active schedules.
 
+## Automatic Cloudflare releases
+
+[Deploy Pilar](../.github/workflows/deploy.yml) runs on pushes to `main`. It checks types, lint, database and Worker tests, builds the connected site with Google and Plus enabled, and tests the production shell in Chromium. Only the current head of `main` can publish. Wrangler deploys the Worker and static assets together. The final step compares the live homepage and privacy page with the build and checks the full commit SHA in the `X-Pilar-Revision` header on `/api/health`.
+
+The GitHub `production` environment allows only the `main` branch. It holds `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with the Individual Workers Editor role for Pilar. The build also needs the public `VITE_NEON_AUTH_URL` and `VITE_CONTACT_EMAIL` values. Runtime credentials for Stripe, ElevenLabs, Neon and speech stay in Cloudflare. The workflow checks the binding names before publishing. Keep credentials out of the repository, build output and logs.
+
+Cloudflare releases leave Neon and stored lesson audio in place. Deploy changes to the Neon speech service separately. When migrations change, apply and verify them on the production branch before updating the GitHub environment variable `NEON_MIGRATIONS_TREE` to the result of `git rev-parse HEAD:neon/migrations` for the verified commit. The workflow blocks an unverified migration tree. Use **Run workflow** on `main` to retry a release.
+
+If verification fails after publication, check the active Cloudflare version before retrying. For a code rollback, revert the change on `main` so the checked build and the published revision stay together. A Worker rollback does not undo database changes.
+
 ## Release checks
 
 Use separate development, staging and production credentials. Test Google sign-in, email verification, password recovery, sign-out and the membership portal with a dedicated test account. Exercise successful purchases and cancellations in a Stripe sandbox before enabling sales. Keep transaction records and release evidence outside the repository.
