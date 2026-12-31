@@ -4,6 +4,7 @@ import { profiles } from './languages'
 import { readerMessages } from './content/readerUi'
 import { sourceMessages } from './content/sourceUi'
 import { landingMessages } from './content/landingUi'
+import { previewMessages } from './content/previewUi'
 import { readSetting, saveSetting } from './storage'
 
 const locales = ['es', 'fr', 'de', 'it', 'ru', 'sr'] as const
@@ -36,6 +37,7 @@ const messages = {
   ],
   ...sourceMessages,
   ...landingMessages,
+  ...previewMessages,
   'AI feedback': [
     'Comentarios de la IA',
     'Retour de l’IA',
@@ -582,47 +584,6 @@ const messages = {
     'Ascolta un esempio',
     'Послушать',
     'Послушај',
-  ],
-  'Daily language reader': [
-    'Lectura diaria de idiomas',
-    'Lecture quotidienne',
-    'Täglich Sprachen lernen',
-    'Letture quotidiane',
-    'Ежедневное чтение',
-    'Свакодневно читање',
-  ],
-  'Learn a language,': [
-    'Aprende un idioma,',
-    'Apprenez une langue,',
-    'Lerne eine Sprache,',
-    'Impara una lingua,',
-    'Учите язык,',
-    'Учи језик,',
-  ],
-  'one story at a time.': [
-    'historia a historia.',
-    'une histoire à la fois.',
-    'Geschichte für Geschichte.',
-    'una storia alla volta.',
-    'рассказ за рассказом.',
-    'причу по причу.',
-  ],
-  'Read short articles at your level, listen along, and tap any word for its meaning. Choose from {n} languages for your daily lesson.':
-    [
-      'Lee artículos cortos de tu nivel, escucha el audio y toca una palabra para ver su significado. Elige entre {n} idiomas para tu lección diaria.',
-      'Lisez des articles à votre niveau, écoutez et touchez un mot pour en découvrir le sens. Choisissez parmi {n} langues pour votre leçon quotidienne.',
-      'Lies kurze Artikel auf deinem Niveau, höre zu und tippe Wörter an, um ihre Bedeutung zu sehen. Wähle aus {n} Sprachen für deine tägliche Lektion.',
-      'Leggi brevi articoli al tuo livello, ascolta e tocca le parole per scoprirne il significato. Scegli fra {n} lingue per la lezione quotidiana.',
-      'Читайте короткие статьи своего уровня, слушайте запись и нажимайте на слова, чтобы увидеть значения. Выбирайте из {n} языков для ежедневного урока.',
-      'Читај кратке чланке на свом нивоу, слушај и додирни реч да видиш њено значење. За дневну лекцију бирај између {n} језика.',
-    ],
-  'Try a lesson in': [
-    'Prueba una lección en',
-    'Essayez une leçon en',
-    'Probiere eine Lektion auf',
-    'Prova una lezione in',
-    'Попробуйте урок',
-    'Пробај лекцију',
   ],
   'All {n} languages': [
     'Los {n} idiomas',

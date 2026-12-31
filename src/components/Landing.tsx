@@ -1,94 +1,43 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, ChevronDown, Menu, Moon, Share2, Sun, UserRound, X } from 'lucide-react'
 import { SiteLanguage, useSite } from '../site'
-import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, ArrowUpRight, BookOpen, ChevronDown, Menu, Pause, Play, X } from 'lucide-react'
 import { languages, profiles, isAvailable, sampleLanguages } from '../languages'
 import { launch } from '../launch'
-import { requestMembership } from '../storage'
+import { readSetting, requestMembership, saveSetting } from '../storage'
 import { AccountForm } from './AccountForm'
 import { Modal } from './Common'
-import recordings from '../content/starters.json'
+import { LandingReader } from './LandingReader'
+import { ReadingGuide, ReaderExamples } from './ReadingGuide'
 import '../styles/landing.css'
 
+const Invite = lazy(() => import('./Community').then(({ Invite }) => ({ default: Invite })))
 const samples = ['es', 'fr', 'it', 'de', 'ru']
 const available = Object.keys(languages)
   .filter(isAvailable)
   .sort((a, b) => languages[a].localeCompare(languages[b], 'en'))
-const links = [
-  ['How it works', '#how-it-works'],
-  ['Languages', '#languages'],
-  ['Membership', '#membership'],
-  ['FAQ', '#faq'],
-] as const
-const steps = [
-  [
-    'culture',
-    'Read what interests you',
-    'Choose a topic or bring your own article. Pilar adapts the language to your reading level.',
-  ],
-  [
-    'literature',
-    'Listen and look up words',
-    'Follow the recording at your own pace. Tap a word for its meaning and save it to your dictionary.',
-  ],
-  [
-    'geography',
-    'Practice a little each day',
-    'Take a three-question quiz, say a sentence aloud and write a short reply. Each lesson adds a stone to your column.',
-  ],
-] as const
+
 const questions = [
   [
-    'Can I try a lesson without an account?',
-    'Yes. Choose a Spanish, French, Italian, German or Russian sample. Your saved words and answers stay in this browser, separate from your account.',
+    'What is Pilar?',
+    'Pilar is a daily language reader. You read real stories adapted to your level and interests, listen with word-by-word highlighting, tap any word for its meaning, save it to your dictionary, and practice with a short quiz, speaking, and writing.',
   ],
   [
-    'Can I change how fast the narrator reads?',
-    'Choose slow, normal or faster playback. You can also repeat one sentence while you practice saying it. Pilar never records your voice.',
+    'What languages are available?',
+    'Pilar supports {n} languages. You can try free sample lessons in Spanish, French, Italian, German, and Russian without an account.',
   ],
   [
-    'Where do the articles come from?',
-    'Read adaptations of articles from sources such as BBC News and ScienceDaily, explore books from Project Gutenberg or paste your own text. AI-generated lessons can contain mistakes, so you can open the original source to check details.',
+    'How do I know which level is right for me?',
+    'Lessons follow standard CEFR levels from A1 upward. Try an A1 sample like El Partenón, then choose your level when you start a track.',
   ],
   [
-    'How do daily lessons work?',
-    'With a free account, choose a language, level, topic and reading time. Find your next lesson in Pilar each day. You can pause or resume delivery in Track details.',
+    'Does Pilar replace a teacher or a textbook?',
+    'Pilar works well both on its own for building a daily reading habit and alongside a teacher or course, giving you steady exposure to real vocabulary, grammar, and audio every day.',
+  ],
+  [
+    'Can I read my own content?',
+    'Yes. You can bring your own link or text, and Pilar adapts it into a lesson at your level with audio, tap-to-translate, and practice.',
   ],
 ] as const
-
-function Listen({ paused }: { paused: boolean }) {
-  const { t } = useSite()
-  const audio = useRef<HTMLAudioElement>(null)
-  const [playing, setPlaying] = useState(false)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (paused) audio.current?.pause()
-  }, [paused])
-  return (
-    <>
-      <audio
-        ref={audio}
-        preload="none"
-        src={recordings.es.native.url}
-        onPlaying={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-      />
-      <button
-        className="intro-listen"
-        onClick={() => {
-          const player = audio.current
-          if (!player) return
-          setFailed(false)
-          if (player.paused) void player.play().catch(() => setFailed(true))
-          else player.pause()
-        }}
-      >
-        <span>{playing ? <Pause /> : <Play />}</span>
-        {t(failed ? 'Retry audio' : playing ? 'Pause Spanish' : 'Hear a sample')}
-      </button>
-    </>
-  )
-}
 
 function Languages({ close }: { close: () => void }) {
   const { t, languageName } = useSite()
@@ -118,11 +67,158 @@ function Languages({ close }: { close: () => void }) {
   )
 }
 
-export function Landing({ sessionError = false }: { sessionError?: boolean }) {
+function Brand({ footer = false }: { footer?: boolean }) {
+  return (
+    <a href="#top" className={footer ? 'footer-logo brand' : 'brand-logo'}>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M4 4h16M5 7h14M7 7v11M10.3 7v11M13.7 7v11M17 7v11M5 18h14M4 21h16" />
+      </svg>
+      <span>Pilar</span>
+    </a>
+  )
+}
+
+function Samples({ open }: { open: () => void }) {
+  const { t, locale, languageName } = useSite()
+  const list = new Intl.ListFormat(locale, { style: 'short' }).formatToParts(samples)
+  return (
+    <p className="hero-langs" id="languages">
+      {t('Free sample lessons in')}{' '}
+      {list.map(({ type, value }) =>
+        type === 'element' ? (
+          <a key={value} href={'/?sample=' + value} className="lang-link">
+            {languageName(value)}
+          </a>
+        ) : (
+          value
+        ),
+      )}
+      .{' '}
+      <button className="all-langs" onClick={open}>
+        {t('All {n} languages', available.length)}
+      </button>
+    </p>
+  )
+}
+
+function Membership({ join, plus }: { join: () => void; plus: () => void }) {
+  const { t } = useSite()
+  return (
+    <section className="pricing-band" id="membership" aria-label={t('Membership')}>
+      <div className="intro-width">
+        {launch.billing && (
+          <div className="pricing-flag" aria-hidden="true">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="none">
+              <rect width="16" height="11" rx="1.5" fill="#7d5687" />
+              <rect width="7" height="6" rx="1" fill="#a98fae" />
+              <path d="M8 2h7M8 4.5h7M1 7h14M1 9.5h14" stroke="#d9c6de" />
+            </svg>
+          </div>
+        )}
+        <h2 className="section-display-white">
+          {t(launch.billing ? 'Simple pricing' : 'Daily lessons are free.')}
+        </h2>
+        <p className="pricing-lead">
+          {launch.billing && t('Daily lessons are free.') + ' '}
+          {t(
+            launch.billing
+              ? 'Set up two daily schedules and request up to 5 lessons manually each day. Save words and sync your progress across devices. No card required.'
+              : 'Personalize your readings, build a dictionary and keep your progress across devices. No card required.',
+          )}
+        </p>
+        {launch.billing ? (
+          <>
+            <p className="pricing-plus">
+              Pilar Plus · {t('US$3 a month')}{' '}
+              <button onClick={plus}>
+                <span>{t('Sign in for Plus')}</span>
+              </button>
+            </p>
+            <p className="pricing-footnote">
+              {t(
+                'Double your daily limit to 10 manual lesson requests. Start a track, swap a reading or request an extra lesson whenever you want a different story. Both plans depend on daily availability.',
+              )}
+              <br />
+              {t(
+                'Available in select countries. Applicable tax included. Renews monthly until you cancel in Membership & billing.',
+              )}
+            </p>
+          </>
+        ) : (
+          <>
+            {launch.connected && (
+              <p className="pricing-plus">
+                <button onClick={join}>
+                  <span>{t('Join free')}</span>
+                </button>
+              </p>
+            )}
+            <p className="pricing-footnote">
+              {t(
+                'Up to two active schedules and five manual lesson requests per day, subject to daily availability. Review past articles and replay their recordings anytime.',
+              )}
+              {!launch.connected && (
+                <>
+                  <br />
+                  {t(
+                    'This standalone reader includes five sample languages. Sign-up and daily delivery require a connected version of Pilar.',
+                  )}
+                </>
+              )}
+            </p>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function FAQ() {
+  const { t } = useSite()
+  return (
+    <section className="faq-section" id="faq">
+      <div className="intro-width faq-grid">
+        <div>
+          <h2 className="section-subhead">{t('Frequently asked questions')}</h2>
+          {launch.contact && (
+            <p className="faq-sub">
+              {t('Have a question that isn’t answered here?')}{' '}
+              <a href={'mailto:' + launch.contact}>{t('Contact us.')}</a>
+            </p>
+          )}
+        </div>
+        <div className="faq-list">
+          {questions.map(([question, answer]) => (
+            <details className="faq-item" key={question}>
+              <summary className="faq-trigger">
+                {t(question)}
+                <ChevronDown className="faq-chevron" />
+              </summary>
+              <p className="faq-answer">{t(answer, available.length)}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+type Dialog = 'join' | 'signin' | 'languages' | 'invite'
+
+function Header({ open, preview }: { open: (dialog: Dialog) => void; preview: () => void }) {
+  const { t } = useSite()
+  const [dark, setDark] = useState(() => readSetting('pilar.theme') === 'dark')
   useEffect(() => {
-    document.documentElement.dataset.theme = 'light'
-  }, [])
-  const { t, languageName } = useSite()
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  }, [dark])
   const [menu, setMenu] = useState(false)
   const menuToggle = useRef<HTMLButtonElement>(null)
   const navigation = useRef<HTMLElement>(null)
@@ -149,206 +245,191 @@ export function Landing({ sessionError = false }: { sessionError?: boolean }) {
       document.removeEventListener('keydown', escape)
     }
   }, [menu])
-  const [dialog, show] = useState<'join' | 'signin' | 'languages' | null>(null)
-  const start = (title: string) =>
-    launch.connected ? (
-      <button className="primary" onClick={() => show('join')}>
-        {title} <ArrowRight />
+
+  return (
+    <header className="site-header">
+      <Brand />
+      <nav className="nav-center" id="intro-nav" aria-label="Pilar" data-open={menu} ref={navigation}>
+        <a
+          href="#reader"
+          onClick={() => {
+            setMenu(false)
+            preview()
+          }}
+        >
+          {t('Daily lesson')}
+        </a>
+        <a href="/?sample=es&view=dictionary">{t('Dictionary')}</a>
+        <a href="/?sample=es&view=history">{t('History')}</a>
+        <SiteLanguage />
+        <button
+          className="nav-invite"
+          onClick={() => {
+            setMenu(false)
+            open('invite')
+          }}
+        >
+          <Share2 className="icon" />
+          {t('Invite')}
+        </button>
+        <a className="intro-menu-link" href="#membership" onClick={() => setMenu(false)}>
+          {t('Membership')}
+        </a>
+        <a className="intro-menu-link" href="#faq" onClick={() => setMenu(false)}>
+          {t('FAQ')}
+        </a>
+      </nav>
+      <div className="nav-right">
+        <button
+          className="icon-btn"
+          aria-label={t(dark ? 'Light mode' : 'Dark mode')}
+          onClick={() => {
+            saveSetting('pilar.theme', dark ? 'light' : 'dark')
+            setDark(!dark)
+          }}
+        >
+          {dark ? <Sun className="icon" /> : <Moon className="icon" />}
+        </button>
+        {launch.connected ? (
+          <>
+            <button className="nav-signin" onClick={() => open('signin')}>
+              {t('Sign in')}
+            </button>
+            <button
+              className="avatar-disc"
+              aria-label={t('Get started')}
+              title={t('Get started')}
+              onClick={() => open('join')}
+            >
+              <UserRound className="icon" />
+            </button>
+          </>
+        ) : (
+          <a className="nav-signin" href="/?reader=1">
+            {t('Open reader')}
+          </a>
+        )}
+        <button
+          className="intro-menu icon-btn"
+          aria-controls="intro-nav"
+          aria-expanded={menu}
+          aria-label={t('Menu')}
+          ref={menuToggle}
+          onClick={() => setMenu(!menu)}
+        >
+          {menu ? <X /> : <Menu />}
+        </button>
+      </div>
+    </header>
+  )
+}
+
+export function Landing({ sessionError = false }: { sessionError?: boolean }) {
+  const { t } = useSite()
+  const [dialog, show] = useState<Dialog | null>(null)
+  const [preview, setPreview] = useState(true)
+  const start = (closing = false) => {
+    const className = closing ? 'btn btn-paper' : 'btn btn-primary'
+    return launch.connected ? (
+      <button className={className} onClick={() => show('join')}>
+        {t(closing ? 'Join free' : 'Start learning free')}
       </button>
     ) : (
-      <a href="/?sample=es" className="primary">
-        {t('Try a free lesson')} <ArrowRight />
+      <a href="/?sample=es" className={className}>
+        {t('Try a free lesson')}
       </a>
     )
+  }
   return (
     <div className="intro" id="top">
-      <header className="intro-header">
-        <div className="intro-width">
-          <a className="brand" href="#top">
-            <img alt="" src="/pilar.svg" />
-            Pilar
-          </a>
-          <nav ref={navigation} aria-label="Pilar" id="intro-nav" data-open={menu}>
-            {links.map(([name, href]) => (
-              <a key={href} href={href} onClick={() => setMenu(false)}>
-                {t(name)}
-              </a>
-            ))}
-            <SiteLanguage />
-          </nav>
-          <div className="intro-actions">
-            {launch.connected ? (
-              <>
-                <button className="intro-signin" onClick={() => show('signin')}>
-                  {t('Sign in')}
-                </button>
-                <button className="primary" onClick={() => show('join')}>
-                  {t('Get started')}
-                </button>
-              </>
-            ) : (
-              <a href="/?reader=1" className="primary">
-                {t('Open reader')} <ArrowUpRight size={16} />
-              </a>
-            )}
-            <button
-              ref={menuToggle}
-              className="icon-button intro-menu"
-              aria-label={t('Menu')}
-              aria-controls="intro-nav"
-              aria-expanded={menu}
-              onClick={() => setMenu(!menu)}
-            >
-              {menu ? <X /> : <Menu />}
-            </button>
-          </div>
-        </div>
-      </header>
+      <Header open={show} preview={() => setPreview(true)} />
       {sessionError && (
         <p role="alert" className="message">
           {t('Couldn’t check your sign-in.')}{' '}
           <button onClick={() => location.reload()}>{t('Try again')}</button>
         </p>
       )}
+
       <main>
-        <section className="intro-width intro-hero">
-          <div className="intro-copy">
-            <div className="overline">
-              <BookOpen /> {t('Daily language reader')}
-            </div>
-            <h1>
-              {t('Learn a language,')} <em>{t('one story at a time.')}</em>
+        <section className="intro-hero">
+          <div className="intro-width">
+            <h1 className="hero-title">
+              {t('Learn a language')}
+              <br />
+              {t('by reading daily')}
             </h1>
-            <p>
-              {t(
-                'Read short articles at your level, listen along, and tap any word for its meaning. Choose from {n} languages for your daily lesson.',
-                available.length,
-              )}
+            <p className="hero-sub">
+              {t('Read stories adapted to your level and interests.')}
+              <br />
+              {t('From the news, literature, or your own link or text.')}
             </p>
-            <div className="intro-actions">
-              {start(t('Start learning free'))}
-              <Listen paused={!!dialog} />
-            </div>
-          </div>
-          <img
-            className="intro-art"
-            width="1536"
-            height="1024"
-            src="/pilar-coast.webp"
-            alt=""
-            fetchPriority="high"
-          />
-        </section>
-        <section id="languages" className="intro-languages" aria-label={t('Sample lessons')}>
-          <div className="intro-width">
-            <h2 className="overline">{t('Try a lesson in')}</h2>
-            {samples.map((code) => (
-              <a key={code} href={'/?sample=' + code}>
-                <span className={'flag flag-' + code} aria-hidden="true" />
-                {languageName(code)}
+            <div className="hero-actions">
+              {start()}
+              <a className="btn btn-ghost" href="#how-it-works">
+                {t('How it works')}
               </a>
-            ))}
-            <button onClick={() => show('languages')}>
-              {t('All {n} languages', available.length)} <ArrowUpRight size={16} />
-            </button>
+            </div>
+            <Samples open={() => show('languages')} />
+          </div>
+          <div id="reader">
+            {preview ? (
+              <LandingReader paused={!!dialog} close={() => setPreview(false)} />
+            ) : (
+              <button className="btn btn-ghost" onClick={() => setPreview(true)}>
+                {t('Free sample')}
+              </button>
+            )}
           </div>
         </section>
-        <section id="how-it-works" className="intro-width intro-method">
-          <h2>{t('How it works')}</h2>
-          <div>
-            {steps.map(([art, title, body], i) => (
-              <article key={art}>
-                <img src={'/heroes/' + art + '.webp'} alt="" loading="lazy" width="1440" height="533" />
-                <span className="overline">0{i + 1}</span>
-                <h3>{t(title)}</h3>
-                <p>{t(body)}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-        <section id="membership" className="intro-membership">
+        <ReadingGuide />
+        <Membership
+          join={() => show('join')}
+          plus={() => {
+            requestMembership(true)
+            show('signin')
+          }}
+        />
+        <ReaderExamples />
+        <FAQ />
+        <section className="closing-band">
           <div className="intro-width">
-            <div>
-              <div className="overline">{t('Membership')}</div>
-              <h2>{t('Daily lessons are free.')}</h2>
-              <p>
-                {t(
-                  launch.billing
-                    ? 'Set up two daily schedules and request up to 5 lessons manually each day. Save words and sync your progress across devices. No card required.'
-                    : 'Personalize your readings, build a dictionary and keep your progress across devices. No card required.',
-                )}
-              </p>
-              {start(t('Join free'))}
+            <h2 className="section-display-white">{t('Start learning a language by reading')}</h2>
+            <p className="closing-sub">{t('Get a daily lesson based on your level and interests.')}</p>
+            <div className="closing-actions">
+              {start(true)}
+              <a className="btn btn-outline-white" href="/?reader=1">
+                {t('Open reader')} <ArrowUpRight size={14} />
+              </a>
             </div>
-            <div>
-              {launch.billing ? (
-                <>
-                  <div className="overline">Pilar Plus</div>
-                  <h3>{t('US$3 a month')}</h3>
-                  <p>
-                    {t(
-                      'Double your daily limit to 10 manual lesson requests. Start a track, swap a reading or request an extra lesson whenever you want a different story. Both plans depend on daily availability.',
-                    )}
-                  </p>
-                  <p>
-                    {t(
-                      'Available in select countries. Applicable tax included. Renews monthly until you cancel in Membership & billing.',
-                    )}
-                  </p>
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      requestMembership(true)
-                      show('signin')
-                    }}
-                  >
-                    {t('Sign in for Plus')} <ArrowRight />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <h3>{t('What comes with a free account?')}</h3>
-                  <p>
-                    {t(
-                      'Up to two active schedules and five manual lesson requests per day, subject to daily availability. Review past articles and replay their recordings anytime.',
-                    )}
-                  </p>
-                </>
-              )}
-              {!launch.connected && (
-                <p>
-                  {t(
-                    'This standalone reader includes five sample languages. Sign-up and daily delivery require a connected version of Pilar.',
-                  )}
-                </p>
-              )}
-            </div>
-          </div>
-        </section>
-        <section className="intro-width intro-faq" id="faq">
-          <h2>{t('Frequently asked questions')}</h2>
-          <div>
-            {questions.map(([title, answer]) => (
-              <details key={title}>
-                <summary>
-                  {t(title)}
-                  <ChevronDown />
-                </summary>
-                <p>{t(answer)}</p>
-              </details>
-            ))}
           </div>
         </section>
       </main>
-      <footer className="intro-width">
-        <a className="brand" href="#top">
-          <img alt="" src="/pilar.svg" />
-          Pilar
-        </a>
-        <a href="/?reader=1">{t('Open reader')}</a>
-        {launch.contact && <a href={'mailto:' + launch.contact}>{t('Contact')}</a>}
-        <a href="/privacy">{t('Privacy notice')}</a>
+      <footer className="site-footer" id="contact">
+        <div className="intro-width">
+          <div className="footer-top">
+            <Brand footer />
+            <nav className="footer-links">
+              <a href="#reader" onClick={() => setPreview(true)}>
+                {t('Daily lesson')}
+              </a>
+              <a href="/?sample=es&view=dictionary">{t('Dictionary')}</a>
+              <a href="/?sample=es&view=history">{t('History')}</a>
+              <a href="#membership">{t('Membership')}</a>
+              <a href="#faq">{t('FAQ')}</a>
+            </nav>
+          </div>
+          <div className="footer-bottom">
+            <span>© Pilar</span>
+            <a href="/privacy">{t('Privacy notice')}</a>
+            {launch.contact && <a href={'mailto:' + launch.contact}>{t('Contact')}</a>}
+          </div>
+        </div>
       </footer>
+      {dialog === 'invite' && (
+        <Suspense fallback={null}>
+          <Invite language="es" close={() => show(null)} />
+        </Suspense>
+      )}
       {dialog === 'languages' && <Languages close={() => show(null)} />}
       {(dialog === 'join' || dialog === 'signin') && (
         <Modal

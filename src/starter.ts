@@ -370,7 +370,7 @@ export function refreshStarterAudio(lesson: Lesson): Lesson {
   }
 }
 
-function starterContent(code: string) {
+export function starterContent(code: string) {
   const sample = samples[code]
   if (!sample) throw new Error('There is no offline sample for this language.')
   const { title, lines, sounds, glossary, bridges, questions, prompt } = sample

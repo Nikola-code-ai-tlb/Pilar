@@ -96,7 +96,10 @@ export default function Workspace({
     issue,
     setIssue,
   } = useLibrary(session, sample)
-  const [page, setPage] = useState(0)
+  const [page, setPage] = useState(() => {
+    const view = sample && new URLSearchParams(location.search).get('view')
+    return view === 'dictionary' ? 1 : view === 'history' ? 2 : 0
+  })
   const [googleReturn] = useState(() => {
     const result = new URLSearchParams(location.search).get('auth')
     return googleEnabled && (result === 'google' || result === 'google-error')

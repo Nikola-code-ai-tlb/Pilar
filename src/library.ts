@@ -16,32 +16,14 @@ import {
 import { orderedConnectors } from './selection'
 import { lessons } from './content'
 import { refreshStarterAudio, starter } from './starter'
-import { readSetting, saveSetting } from './storage'
+import { defaults, newEntry, readGuest, withSample, writeGuest } from './guest'
 import { languages, sampleLanguages, variantFor } from './languages'
 
 export { languages, sampleLanguages, topics }
+export { defaults, sampleTrackId } from './guest'
 export function localGeneration() {
   return location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 }
-export function sampleTrackId(code: string) {
-  return code === 'ru' ? 'demo' : 'sample-' + code
-}
-export const defaults: Track = {
-  id: 'demo',
-  target_lang: 'ru',
-  baseline_cefr: 'A2',
-  known_langs: ['en'],
-  path_topic: topics[0],
-  goal_spec: 'Read history articles in Russian without a translation',
-  total_goal_days: 60,
-  architectural_order: 'doric',
-  cron_schedule: {
-    time: '21:00',
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago',
-    minutes: 12,
-  },
-}
-const storageKey = 'pilar.v1'
 const bundled = new Set(lessons.map((l) => l.id))
 export function countLabel(count: number, noun: 'day' | 'minute' | 'lesson' | 'word' | 'saved word') {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
@@ -54,7 +36,7 @@ export function dateLabel(day: string) {
     year: 'numeric',
   })
 }
-function makeSample(): Library {
+function makeSample(saved: Library = empty): Library {
   const archive = lessons.map((l) => {
     const d = new Date()
     d.setDate(d.getDate() + l.day - 14)
@@ -95,43 +77,31 @@ function makeSample(): Library {
         mastery_status: dictionary.length < 4 ? 'learning' : 'mastered',
       })
   }
-  return { tracks: [defaults], lessons: archive, history, dictionary }
+  return {
+    tracks: [defaults, ...saved.tracks],
+    lessons: [...saved.lessons, ...archive],
+    history: [...saved.history, ...history],
+    dictionary: [...saved.dictionary, ...dictionary],
+  }
 }
 function getLocal(): Library {
-  const stored = readSetting(storageKey)
-  if (stored) {
-    try {
-      const saved = JSON.parse(stored)
-      return {
-        ...saved,
-        lessons: [
-          ...saved.lessons.map(refreshStarterAudio),
-          ...lessons.map((l) => ({
-            ...l,
-            date: saved.dates[l.day],
-            superseded: saved.archived?.includes(l.id),
-          })),
-        ],
-      }
-    } catch {
-      /* Invalid data falls back to the bundled readings. */
+  const { dates, archived, ...saved } = readGuest()
+  if (!dates) return makeSample(saved)
+  try {
+    return {
+      ...saved,
+      lessons: [
+        ...saved.lessons.map(refreshStarterAudio),
+        ...lessons.map((l) => ({
+          ...l,
+          date: dates[l.day],
+          superseded: archived?.includes(l.id),
+        })),
+      ],
     }
+  } catch {
+    return makeSample()
   }
-  return makeSample()
-}
-function withSample(library: Library, sample: string): Library {
-  const id = sampleTrackId(sample)
-  if (!sampleLanguages.includes(sample) || library.tracks.some((t) => t.id === id)) return library
-  const track: Track = {
-    ...defaults,
-    id,
-    target_lang: sample,
-    baseline_cefr: 'A1',
-    total_goal_days: 1,
-    goal_spec: 'Read about the Parthenon in ' + languages[sample],
-    cron_schedule: { ...defaults.cron_schedule, minutes: 3 },
-  }
-  return { ...library, tracks: [...library.tracks, track], lessons: [...library.lessons, starter(track)] }
 }
 export function localRequest(path: string, body: unknown, signal?: AbortSignal) {
   if (!localGeneration()) throw new Error('Sign in to create a personalized lesson.')
@@ -284,10 +254,12 @@ export function useLibrary(session: Session | null, sample: string) {
     const original = data.lessons.filter((l) => bundled.has(l.id))
     const dates = Object.fromEntries(original.map((l) => [l.day, l.date]))
     const archived = original.filter((l) => l.superseded).map((l) => l.id)
-    const saved = saveSetting(
-      storageKey,
-      JSON.stringify({ ...data, dates, archived, lessons: data.lessons.filter((l) => !bundled.has(l.id)) }),
-    )
+    const saved = writeGuest({
+      ...data,
+      dates,
+      archived,
+      lessons: data.lessons.filter((l) => !bundled.has(l.id)),
+    })
     if (!saved) setIssue('Browser storage is unavailable. Changes will only last until you reload.')
   }, [user, data])
   function openSample(code: string) {
@@ -382,13 +354,7 @@ export function useLibrary(session: Session | null, sample: string) {
     }))
   }
   async function saveWord(word: Word, lesson: Lesson, existing?: Entry, remove = false) {
-    const entry: Entry = existing || {
-      ...word,
-      lesson_id: lesson.id,
-      id: crypto.randomUUID(),
-      connector_source: lesson.connector_source,
-      mastery_status: 'new',
-    }
+    const entry = existing || newEntry(word, lesson)
     if (user)
       await (remove
         ? api(user, 'dictionary/' + entry.id, undefined, true)
