@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { saveArtwork, publisherImage, artworkKey } from './artwork.ts'
+import { saveArtwork, publisherImage, artworkKey, artworkResponse } from './artwork.ts'
 import { extractArticle, feedEntries } from './connectors/extract.ts'
 import { selectArticle } from './sources.ts'
 import { illustratedGloss, nounPicture, nouns } from '../src/nouns.ts'
@@ -11,6 +11,7 @@ const lesson = {
   id: crypto.randomUUID(),
   connector_id: 'bbc',
   source_url: 'https://www.bbc.com/news/report',
+  paragraphs: [{ text: 'A team in Australia studies ancient zircon.' }],
   title: 'Тайна кристаллов',
   translation: 'The Secret of the Crystals',
   source_title: 'A private input that is not part of the illustration brief',
@@ -99,39 +100,146 @@ test('bounded credential-free image download checks publisher, redirects, MIME, 
     )
 })
 
-test('publisher image takes precedence and a failed image lookup generates a themed cover once', async (t) => {
+function studio(t) {
+  const writes = [],
+    requests = [],
+    reviews = [],
+    assets = [],
+    transforms = []
+  const style = Buffer.from('engraving')
   const user = crypto.randomUUID()
-  const prompts = []
-  const stored = []
   const env = {
-    AI: {
-      run: async (model, options) => {
-        prompts.push({ model, ...options })
-        return { image: image.toString('base64') }
+    ASSETS: {
+      fetch: async (url) => {
+        assets.push(url)
+        return new Response(style, { headers: { 'Content-Type': 'image/webp' } })
       },
     },
-    AUDIO: { put: async (id, data, options) => stored.push({ id, data, options }) },
+    IMAGES: {
+      input: (stream) => ({
+        transform: (settings) => {
+          transforms.push(settings)
+          return {
+            output: async () => {
+              const bytes = Buffer.from(await new Response(stream).arrayBuffer())
+              const jpeg = Buffer.concat([
+                Buffer.from([255, 216, 255]),
+                Buffer.alloc(550, bytes.equals(style) ? 19 : 81),
+              ])
+              return { response: () => new Response(jpeg) }
+            },
+          }
+        },
+      }),
+    },
+    AI: {
+      run: async (model, options) => {
+        if (options.messages) {
+          reviews.push(options.messages[1].content)
+          return { choices: [{ message: { content: env.brief } }] }
+        }
+        const form = await new Response(options.multipart.body, {
+          headers: { 'Content-Type': options.multipart.contentType },
+        }).formData()
+        requests.push({ model, form })
+        return { image: env.images.shift() }
+      },
+    },
+    AUDIO: { put: async (key, data, options) => writes.push({ key, data, options }) },
+    brief: 'MATCH | A geologist studying translucent zircon crystals',
+    images: [image.toString('base64')],
   }
-  // Emulate Workers' public-only fetch on this isolated Node test thread.
   globalThis.HTMLRewriter = class {}
   t.after(() => {
     delete globalThis.HTMLRewriter
   })
-  t.mock.method(globalThis, 'fetch', async (url) =>
-    url.endsWith('.webp') ? photo() : new Response('Missing', { status: 404 }),
+  const download = t.mock.method(globalThis, 'fetch', async (url) =>
+    url.includes('crystal.webp') ? photo() : new Response('Missing', { status: 404 }),
   )
-  assert.equal(await saveArtwork(env, user, lesson, '/crystal.webp'), 'publisher')
-  assert.equal(prompts.length, 0)
-  assert.equal(stored[0].id, artworkKey(user, lesson.id))
-  assert.equal(stored[0].options.httpMetadata.contentType, 'image/webp')
-  assert.equal(await saveArtwork(env, user, lesson, '/missing.gif'), 'generated')
-  assert.equal(prompts.length, 1)
-  assert.match(prompts[0].prompt, /indigo/)
-  assert.match(prompts[0].prompt, /Secret of the Crystals/)
-  assert.ok(!prompts[0].prompt.includes(lesson.source_title))
-  env.AI.run = async () => ({ image: 'invalid' })
-  assert.equal(await saveArtwork(env, user, lesson), undefined)
-  assert.equal(stored.length, 2)
+  return { env, user, writes, requests, reviews, assets, transforms, download }
+}
+
+test('a selected lead photo and Pilar engraving go to FLUX together, and only the render is saved', async (t) => {
+  const { env, user, writes, requests, reviews, assets, transforms } = studio(t)
+  const edition = {
+    ...lesson,
+    source_topic: 'Science & Nature',
+    paragraphs: [{ text: 'An adapted detail of the research. https://example.com/a?private=1' }],
+  }
+  const key = artworkKey(user, lesson.id)
+  const result = await saveArtwork(env, user, edition, '/crystal.webp?secret=private')
+  assert.equal(result, 'reference')
+  assert.equal(requests.length, 1)
+  const { model, form } = requests[0]
+  assert.equal(model, '@cf/black-forest-labs/flux-2-klein-4b')
+  assert.equal(form.get('width'), '1024')
+  assert.equal(form.get('height'), '448')
+  assert.match(form.get('prompt'), /indigo/)
+  assert.match(form.get('prompt'), /zircon crystals/)
+  assert.match(form.get('prompt'), /image 1/)
+  assert.deepEqual(transforms, Array(2).fill({ width: 480, height: 480, fit: 'scale-down' }))
+  assert.equal(new URL(assets[0]).pathname, '/heroes/science.webp')
+  assert.equal((await form.get('input_image_0').arrayBuffer()).byteLength, 553)
+  assert.equal(new Uint8Array(await form.get('input_image_0').arrayBuffer())[5], 81)
+  assert.equal(new Uint8Array(await form.get('input_image_1').arrayBuffer())[5], 19)
+  assert.match(reviews[0][0].text, /adapted detail/)
+  assert.match(reviews[0][1].image_url.url, /^data:image\/jpeg;base64,/)
+  assert.ok(!JSON.stringify(reviews).includes('private'))
+  assert.doesNotMatch(form.get('prompt'), /private|https|adapted detail/)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].key, key)
+  assert.deepEqual(writes[0].data, image)
+  assert.equal(writes[0].options.httpMetadata.contentType, 'image/webp')
+  assert.deepEqual(writes[0].options.customMetadata, {
+    kind: 'reference',
+    style: 'engraving',
+    focus: 'passage',
+  })
+})
+
+test('an unrelated photo, a missing photo and an absent photo all illustrate the passage using the house style', async (t) => {
+  const { env, user, requests, reviews, download } = studio(t)
+  env.brief = 'SKIP | A tray of zircon crystals'
+  env.images = Array(3).fill(image.toString('base64'))
+  for (const url of ['/crystal.webp', '/missing.jpg', undefined]) {
+    assert.equal(await saveArtwork(env, user, lesson, url), 'subject')
+  }
+  assert.equal(download.mock.callCount(), 2)
+  assert.deepEqual(
+    reviews.map((parts) => parts.length),
+    [2, 1, 1],
+  )
+  assert.equal(requests.length, 3)
+  for (const { form } of requests) {
+    assert.equal(new Uint8Array(await form.get('input_image_0').arrayBuffer())[5], 19)
+    assert.equal(form.has('input_image_1'), false)
+    assert.match(form.get('prompt'), /tray of zircon/)
+  }
+})
+
+test('a failed photo render retries with just the reading and style, never exposing a source photograph', async (t) => {
+  const { env, user, requests, writes } = studio(t)
+  env.images.unshift('invalid')
+  assert.equal(await saveArtwork(env, user, lesson, '/crystal.webp'), 'subject')
+  assert.equal(requests.length, 2)
+  assert.ok(requests[0].form.has('input_image_1'))
+  assert.ok(!requests[1].form.has('input_image_1'))
+  assert.equal(writes.length, 1)
+  assert.equal(await saveArtwork(env, user, lesson, '/crystal.webp'), undefined)
+  assert.equal(writes.length, 1)
+  assert.equal((await artworkResponse(env, user, { ...lesson, artwork: 'publisher' })).status, 404)
+})
+
+test('bad style input and an unavailable reviewer leave an adapted-title prompt, never raw metadata', async (t) => {
+  const { env, user, requests } = studio(t)
+  env.IMAGES.input = () => {
+    throw new Error('unavailable')
+  }
+  env.brief = null
+  assert.equal(await saveArtwork(env, user, lesson, '/crystal.webp'), 'subject')
+  assert.ok(!requests[0].form.has('input_image_0'))
+  assert.match(requests[0].form.get('prompt'), /Secret of the Crystals/)
+  assert.ok(!requests[0].form.get('prompt').includes(lesson.source_title))
 })
 
 test('noun art follows the concrete sense and ignores unrelated or unrecognized glossary tags', () => {

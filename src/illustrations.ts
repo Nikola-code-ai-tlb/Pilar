@@ -1,4 +1,4 @@
-import { topics, type Lesson, type Topic, type Track } from './model'
+import { topics, type Lesson, type Topic, type Track } from './model.ts'
 
 // Local fallbacks also cover older editions, offline readers and provider outages.
 const artwork = {

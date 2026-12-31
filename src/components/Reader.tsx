@@ -175,7 +175,12 @@ export function Reader(props: Props) {
             </defs>
           </svg>
         )}
-        <LessonArtwork key={lesson.id} lesson={lesson} user={props.user} fallback={hero} />
+        <LessonArtwork
+          key={`${props.user}:${lesson.id}:${lesson.artwork}`}
+          lesson={lesson}
+          user={props.user}
+          fallback={hero}
+        />
       </div>
       {props.sampleBar ||
         (today && (

@@ -6,7 +6,7 @@ import type { Lesson, Word } from '../model'
 import '../styles/artwork.css'
 
 export function LessonArtwork({
-  lesson: { id, artwork, connector_source },
+  lesson: { id, artwork },
   user,
   fallback,
 }: {
@@ -16,13 +16,16 @@ export function LessonArtwork({
 }) {
   const [cover, setCover] = useState('')
   useEffect(() => {
-    if (!artwork) return
+    // Older editions can still point at an unprocessed publisher photograph.
+    // Keep the local engraving until a generated cover replaces that reference.
+    if (!artwork || artwork === 'publisher') return
     const controller = new AbortController()
     const signal = controller.signal
     let url = ''
     async function load() {
+      const version = artwork === 'generated' ? '' : '?v=2'
       const response = user
-        ? await fetch('/api/artwork/' + encodeURIComponent(id), {
+        ? await fetch('/api/artwork/' + encodeURIComponent(id) + version, {
             headers: { Authorization: 'Bearer ' + (await accessToken(user)) },
             signal,
           })
@@ -41,17 +44,32 @@ export function LessonArtwork({
   }, [artwork, id, user])
 
   return (
-    <img
-      className="engraving"
-      data-art={cover ? artwork : fallback.name}
-      src={cover || fallback.src}
-      alt=""
-      title={
-        cover ? (artwork === 'publisher' ? 'Image from ' + connector_source : 'AI illustration') : undefined
-      }
-      fetchPriority="high"
-      onError={cover ? () => setCover('') : undefined}
-    />
+    <>
+      {cover && (
+        <svg width="0" height="0" aria-hidden="true" className="absolute">
+          <defs>
+            {/* Keep the paper white and print the generated linework in Pilar's indigo and mauve inks. */}
+            <filter id="cover-ink" colorInterpolationFilters="sRGB">
+              <feColorMatrix type="saturate" values="0.1" />
+              <feComponentTransfer>
+                <feFuncR type="table" tableValues=".08 .22 .39 .65 .85 1" />
+                <feFuncG type="table" tableValues=".08 .20 .33 .54 .79 1" />
+                <feFuncB type="table" tableValues=".18 .32 .46 .73 .86 1" />
+              </feComponentTransfer>
+            </filter>
+          </defs>
+        </svg>
+      )}
+      <img
+        className="engraving"
+        data-art={cover ? artwork : fallback.name}
+        src={cover || fallback.src}
+        alt=""
+        title={cover ? 'AI illustration' : undefined}
+        fetchPriority="high"
+        onError={cover ? () => setCover('') : undefined}
+      />
+    </>
   )
 }
 

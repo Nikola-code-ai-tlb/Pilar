@@ -1,22 +1,19 @@
-.lesson-hero .engraving[data-art='publisher'] {
-  aspect-ratio: 2;
-  max-height: 194px;
-  object-fit: cover;
-  border-radius: 5px;
-  mask-image: none;
-  mix-blend-mode: normal;
-  filter: saturate(0.85);
-  opacity: 1;
+.lesson-hero .engraving:is([data-art='reference'], [data-art='subject'], [data-art='generated']) {
+  --ink-filter: brightness(1.035) url('#cover-ink');
+  aspect-ratio: 16 / 7;
+  max-height: 192px;
+  object-fit: contain;
+  mask-image:
+    linear-gradient(to right, transparent, black 6% 94%, transparent),
+    linear-gradient(to bottom, transparent, black 7% 93%, transparent);
+  mask-composite: intersect;
 }
 .lesson-hero .engraving[data-art='generated'] {
   aspect-ratio: 1.7;
-  max-height: 192px;
-  object-fit: cover;
-  mask-image: none;
 }
 @media (min-width: 741px) {
-  .engraving:is([data-art='publisher'], [data-art='generated']) {
-    width: 42%;
+  .engraving:is([data-art='reference'], [data-art='subject'], [data-art='generated']) {
+    width: 46%;
   }
 }
 .noun-art {

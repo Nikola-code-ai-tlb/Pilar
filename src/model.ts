@@ -98,7 +98,7 @@ export interface AudioTrack {
   starts: number[]
 }
 export interface Lesson {
-  artwork?: 'publisher' | 'generated'
+  artwork?: 'reference' | 'subject' | 'publisher' | 'generated'
   extra?: boolean
   source_topic?: Topic
   connector_id?: ConnectorId

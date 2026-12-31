@@ -182,7 +182,9 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
     SPEECH_SECRET: 'test-secret',
     AI: {
       run: async (model, options) => {
-        if (model === '@cf/black-forest-labs/flux-1-schnell') return { image: cover.toString('base64') }
+        if (model === '@cf/black-forest-labs/flux-2-klein-4b') return { image: cover.toString('base64') }
+        if (Array.isArray(options.messages[1].content))
+          return { choices: [{ message: { content: 'SKIP | A large old temple in an ancient city' } }] }
         assert.ok(!Object.hasOwn(options, 'response_format'))
         const data = JSON.parse(options.messages[1].content)
         if (data.sourceText)
@@ -323,7 +325,7 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
   assert.equal((await api('translation', { ...translation, language: 'de' })).status, 429)
   assert.deepEqual(await (await api('allowance')).json(), { used: 1, limit: 5, upgrade: false })
   assert.equal(sounds.size, 3)
-  assert.equal(edition.artwork, 'generated')
+  assert.equal(edition.artwork, 'subject')
   const picture = await api('artwork/' + original)
   assert.equal(picture.headers.get('Content-Type'), 'image/webp')
   assert.equal(picture.headers.get('Vary'), 'Authorization')

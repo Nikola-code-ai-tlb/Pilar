@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { mockDatabase } from '../neon/tests/mock.mjs'
-import { artworkKey } from './artwork.ts'
+import { artworkKey, legacyArtworkKey } from './artwork.ts'
 import worker from './index.ts'
 
 test('cron fills queued archive covers once, limits retries and preserves the library', async (t) => {
@@ -16,7 +16,16 @@ test('cron fills queued archive covers once, limits retries and preserves the li
     [user, track],
   )
   const ids = {}
-  for (const [i, title] of ['Photo', 'Extra', 'Retry', 'Existing', 'Future', 'Unqueued'].entries()) {
+  for (const [i, title] of [
+    'Photo',
+    'Extra',
+    'Retry',
+    'Existing',
+    'Future',
+    'Unqueued',
+    'Old photo',
+    'Old drawing',
+  ].entries()) {
     const id = (ids[title] = crypto.randomUUID())
     const content = {
       title,
@@ -24,7 +33,10 @@ test('cron fills queued archive covers once, limits retries and preserves the li
       words: [{ word_surface: 'gol' }],
       audio: { native: { starts: [0], url: '/recording' } },
       ...(title === 'Extra' && { extra: true }),
-      ...(title === 'Existing' && { artwork: 'publisher' }),
+      paragraphs: [{ text: 'A player with a ball.' }],
+      ...(title === 'Existing' && { artwork: 'reference' }),
+      ...(title === 'Old photo' && { artwork: 'publisher' }),
+      ...(title === 'Old drawing' && { artwork: 'generated' }),
     }
     await db.query(
       `insert into pilar.lessons (user_id,id,track_id,day,date,available_at,cefr,connector_id,
@@ -65,16 +77,50 @@ test('cron fills queued archive covers once, limits retries and preserves the li
       (select to_jsonb(u) from pilar.generation_usage u) usage`)
     ).rows[0]
   const expected = await snapshot()
-  expected.lessons[0].content.artwork = 'publisher'
-  expected.lessons[1].content.artwork = 'generated'
+  expected.lessons[0].content.artwork = 'reference'
+  expected.lessons[1].content.artwork = 'subject'
+  expected.lessons[6].content.artwork = 'reference'
+  expected.lessons[7].content.artwork = 'subject'
   const image = await readFile('public/heroes/football.webp')
   const prompts = []
   const saved = []
+  const removed = [],
+    lookedUp = []
   const env = {
     DATABASE_URL,
-    AUDIO: { put: async (key) => saved.push(key) },
+    AUDIO: {
+      put: async (key) => saved.push(key),
+      get: async (key) => {
+        lookedUp.push(key)
+        return {
+          size: image.length,
+          body: new Response(image).body,
+          httpMetadata: { contentType: 'image/webp' },
+        }
+      },
+      delete: async (key) => removed.push(key),
+    },
+    IMAGES: {
+      input: () => ({
+        transform: () => ({
+          output: async () => ({
+            response: () => new Response(Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(520)])),
+          }),
+        }),
+      }),
+    },
     AI: {
-      run: async (_, { prompt }) => {
+      run: async (_, { multipart, messages }) => {
+        if (messages)
+          return {
+            choices: [
+              { message: { content: 'MATCH | ' + JSON.parse(messages[1].content[0].text).title + ' scene' } },
+            ],
+          }
+        const form = await new Response(multipart.body, {
+          headers: { 'content-type': multipart.contentType },
+        }).formData()
+        const prompt = form.get('prompt')
         prompts.push(prompt)
         return { image: prompt.includes('Retry') ? 'invalid' : image.toString('base64') }
       },
@@ -116,7 +162,15 @@ test('cron fills queued archive covers once, limits retries and preserves the li
   assert.equal(fetchImage.mock.callCount(), 1)
   assert.equal(prompts.filter((s) => s.includes('Retry')).length, 3)
   assert.equal(prompts.filter((s) => s.includes('Extra')).length, 1)
-  assert.deepEqual(saved.sort(), [ids.Photo, ids.Extra].map((id) => artworkKey(user, id)).sort())
+  assert.deepEqual(lookedUp, [legacyArtworkKey(user, ids['Old photo'])])
+  assert.deepEqual(
+    removed.sort(),
+    [ids['Old photo'], ids['Old drawing']].map((id) => legacyArtworkKey(user, id)).sort(),
+  )
+  assert.deepEqual(
+    saved.sort(),
+    [ids.Photo, ids.Extra, ids['Old photo'], ids['Old drawing']].map((id) => artworkKey(user, id)).sort(),
+  )
   await db.query('delete from pilar.lessons where id=$1', [ids.Retry])
   assert.deepEqual(await queue(), waiting.slice(0, 2))
 })

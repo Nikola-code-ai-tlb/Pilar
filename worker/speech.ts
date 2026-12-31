@@ -1,6 +1,6 @@
 import type { AudioTrack, Lesson, Speed } from '../src/model.ts'
 import { wordMatches } from '../src/text.ts'
-import { artworkKey } from './artwork.ts'
+import { artworkKey, legacyArtworkKey } from './artwork.ts'
 import { elevenRecording, elevenVoice, hasNarrationCredits } from './elevenlabs.ts'
 
 export function audioKey(user: string, id: string, recording: Speed | 'elevenlabs') {
@@ -15,6 +15,7 @@ export async function discardAudio(env: Env, user: string, ids: string[]) {
     audioKey(user, id, 'slow'),
     audioKey(user, id, 'elevenlabs'),
     artworkKey(user, id),
+    legacyArtworkKey(user, id),
   ])
   try {
     await env.AUDIO.delete(keys)

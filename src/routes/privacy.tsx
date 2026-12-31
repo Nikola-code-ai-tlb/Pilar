@@ -87,8 +87,9 @@ function Privacy() {
           sentences. Pilar saves the translations in Neon and counts these requests separately from lessons.
         </p>
         <p>
-          Pilar fetches article images on its servers. If there is no usable image, Cloudflare Workers AI can
-          illustrate the topic using your lesson titles. Pilar keeps the image in private Cloudflare R2
+          Pilar uses Cloudflare Workers AI to illustrate the main subject of the adapted lesson. When
+          available, Pilar fetches a publisher image on its servers and uses Cloudflare Images to resize it
+          for use as a visual reference. Pilar saves the finished illustration in private Cloudflare R2
           storage. Word illustrations come from Pilar’s own library.
         </p>
         <p>

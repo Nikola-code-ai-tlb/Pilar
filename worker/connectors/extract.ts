@@ -1,4 +1,5 @@
 import { DomUtils, Parser, parseDocument } from 'htmlparser2'
+import { publicUrl } from './network.ts'
 
 export const clean = (text: string) =>
   text
@@ -68,6 +69,24 @@ const boilerplate =
 const articleRegion =
   /\b(?:article[-_]?body|story[-_]?body|entry[-_]?content|body[-_]?copy|post[-_]?content|text[-_]block)\b/i
 
+const decoration =
+  /(?:^|[\s/_.-])(?:logos?|avatars?|icons?|favicon|pixel|tracking|tracker|beacon|placeholder|spacer|blank|default|headshots?|gravatar|byline|1x1)(?:[\s/_.-]|$)/i
+const tooSmall = (a: Record<string, string>) => Number(a.width) < 128 || Number(a.height) < 70
+
+// Skip unusable suggestions before they can mask a later photo. Keep relative
+// paths intact for the downloader, which enforces the actual publisher hosts.
+function imageCandidate(value?: string) {
+  const link = value?.trim()
+  if (!link || link.length > 4096 || link.startsWith('#')) return ''
+  try {
+    const url = publicUrl(new URL(link, 'https://article.example.org/').href)
+    if (url.protocol !== 'https:' || /\.(?:gif|svg|ico|avif)$/i.test(url.pathname)) return ''
+    return decoration.test(decodeURIComponent(url.pathname)) ? '' : link
+  } catch {
+    return ''
+  }
+}
+
 /**
  * Parse text events only. No script execution, DOM insertion, resource loads
  * or entity resolution outside the document. Prefer article paragraphs to
@@ -77,7 +96,8 @@ export function extractArticle(html: string) {
   const stack: { skip: boolean; figure: boolean; rank: number; name: string }[] = []
   const paragraphs: string[][] = [[], [], []]
   let socialImage = '',
-    leadImage = ''
+    leadImage = '',
+    leadRank = 0
   let title = '',
     heading = '',
     socialTitle = '',
@@ -106,20 +126,32 @@ export function extractArticle(html: string) {
       const figure = name === 'figure' || !!parent?.figure
       stack.push({ skip, figure, rank: Math.max(parent?.rank ?? 0, rank), name })
       if (skip) return
-      if (
-        name === 'img' &&
-        parent?.rank &&
-        !leadImage &&
-        !/(?:logo|avatar|icon|pixel|tracking|author)/i.test(markers) &&
-        !(parseInt(a.width) < 128 || parseInt(a.height) < 70)
-      )
-        leadImage = a['data-src'] || a.src || ''
+      if (name === 'img' && parent?.rank && !socialImage) {
+        // An article figure outranks a generic image earlier in <main>.
+        const score = parent.rank * 2 + Number(figure)
+        if (
+          score > leadRank &&
+          !tooSmall(a) &&
+          !/(?:logo|avatar|icon|pixel|tracking|author)/i.test(markers) &&
+          !decoration.test(markers)
+        ) {
+          const photo =
+            imageCandidate(a['data-src']) ||
+            imageCandidate(a['data-lazy-src']) ||
+            imageCandidate(a['data-original']) ||
+            imageCandidate(a.src)
+          if (photo) {
+            leadImage = photo
+            leadRank = score
+          }
+        }
+      }
       if (figure) return
       if (name === 'meta') {
         const field = a.property || a.name || a.itemprop
         if (field === 'og:title' && a.content) socialTitle = a.content
         if (!socialImage && /^(?:og:image(?::(?:secure_)?url)?|twitter:image(?::src)?)$/i.test(field))
-          socialImage = a.content || ''
+          socialImage = imageCandidate(a.content)
         if (['article:published_time', 'datePublished', 'pubdate', 'date'].includes(field) && a.content)
           date = a.content
       }
@@ -180,16 +212,23 @@ export function feedEntries(xml: string) {
       )
       const snippet = field('content:encoded') || field('content') || field('description') || field('summary')
       const title = field('title').replace(/<[^>]+>/g, ' ')
-      const photo = elements.find(
-        (e) =>
-          e.attribs.url &&
-          (e.name === 'media:thumbnail' ||
-            (e.name === 'media:content' && e.attribs.medium === 'image') ||
-            (['media:content', 'enclosure'].includes(e.name) && e.attribs.type?.startsWith('image/'))),
-      )
+      let photo = '',
+        thumbnail = ''
+      for (const { name, attribs } of elements) {
+        if (tooSmall(attribs)) continue
+        if (name === 'media:thumbnail') thumbnail ||= imageCandidate(attribs.url)
+        if (
+          (name === 'media:content' && attribs.medium === 'image') ||
+          (['media:content', 'enclosure'].includes(name) && attribs.type?.startsWith('image/'))
+        ) {
+          photo = imageCandidate(attribs.url)
+          if (photo) break
+        }
+      }
+      const imageUrl = photo || thumbnail
       return {
         title: clean(title).slice(0, 300),
-        ...(photo && { imageUrl: photo.attribs.url }),
+        ...(imageUrl && { imageUrl }),
         link: atomLink?.attribs.href || field('link') || field('guid'),
         publishedAt: isoDate(field('pubdate') || field('published') || field('dc:date') || field('updated')),
         summary: extractArticle(snippet.slice(0, 16000)).rawText,
