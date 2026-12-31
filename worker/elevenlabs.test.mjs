@@ -78,7 +78,7 @@ test('one timed request stores one private WAV and retains Unicode word position
   const [endpoint, read] = requests.mock.calls[0].arguments
   assert.equal(endpoint, subscription)
   assert.equal(read.body, undefined)
-  assert.equal(read.redirect, 'error')
+  assert.equal(read.redirect, 'manual')
   assert.equal(new Headers(read.headers).get('xi-api-key'), settings.ELEVENLABS_API_KEY)
   const [url, request] = requests.mock.calls[1].arguments
   assert.equal(
@@ -112,6 +112,7 @@ test('no ElevenLabs synthesis or text transmission without a paid plan and avail
     () => Response.json({ ...starter, status: 'past_due' }),
     () => Response.json({ ...starter, character_count: 29999 }),
     () => Response.json({ ...starter, character_count: null }),
+    () => Response.redirect('https://example.invalid/', 307),
     () => new Response(null, { status: 401 }),
     () => {
       throw new Error('timeout')

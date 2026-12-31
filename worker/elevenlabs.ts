@@ -22,7 +22,8 @@ export function elevenVoice(env: Env & { ELEVENLABS_API_KEY?: string }, language
 export async function hasNarrationCredits(key: string, characters: number) {
   const response = await fetch('https://api.elevenlabs.io/v1/user/subscription', {
     headers: { 'xi-api-key': key },
-    redirect: 'error',
+    // Workers accepts manual redirects. The status check rejects 3xx without forwarding the key.
+    redirect: 'manual',
     signal: AbortSignal.timeout(5000),
   })
   if (!response.ok) return false
