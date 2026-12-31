@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import config from '../neon.ts'
+import config, { speechRevision } from '../neon.ts'
 import preload from '../speech/preload.mjs'
 import { speakLocal } from '../local/server.mjs'
 import { wordPattern } from '../src/model.ts'
@@ -77,6 +77,7 @@ test('Neon deployment files alone synthesize the same two timed WAVs as local de
   const { default: handler } = await import(pathToFileURL(join(staging.path, 'index.mjs')).href)
   const unauthorized = await handler.fetch(new Request(speechUrl, { method: 'POST', body: 'malformed' }))
   assert.equal(unauthorized.status, 401)
+  assert.equal(unauthorized.headers.get('X-Pilar-Speech-Revision'), null)
   const headers = { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' }
   assert.equal((await handler.fetch(new Request(speechUrl, { headers }))).status, 405)
   const oversized = new Request(speechUrl, {
@@ -91,6 +92,7 @@ test('Neon deployment files alone synthesize the same two timed WAVs as local de
     assert.equal(options.redirect, 'manual')
     const wave = await handler.fetch(new Request(url, options))
     assert.equal(wave.status, 200)
+    assert.equal(wave.headers.get('X-Pilar-Speech-Revision'), speechRevision(files))
     const marks = JSON.parse(wave.headers.get('X-Word-Marks'))
     assert.deepEqual(
       marks.map(([position]) => position),

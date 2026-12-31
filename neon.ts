@@ -1,4 +1,5 @@
 import { defineConfig } from '@neon/config/v1'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -6,8 +7,17 @@ import { profiles, speechVoices } from './src/languages.ts'
 
 const engine = '@echogarden/espeak-ng-emscripten'
 
+// Hash the actual files, including the generated voice registry and packed dictionaries.
+// ZIP timestamps and credentials are deliberately excluded.
+export function speechRevision(files: Record<string, Uint8Array>) {
+  const entries = Object.keys(files)
+    .filter((name) => name !== 'revision.mjs')
+    .sort()
+    .map((name) => [name, createHash('sha256').update(files[name]).digest('hex')])
+  return createHash('sha256').update(JSON.stringify(entries)).digest('hex')
+}
+
 // Keep the Emscripten runtime and its data file adjacent, as loaded by Node.
-// All dictionaries together exceed Neon's 10 MiB compressed archive limit.
 async function bundleSpeech({ source }: { source: string }) {
   const entry = resolve(source)
   const directory = dirname(entry)
@@ -26,7 +36,7 @@ async function bundleSpeech({ source }: { source: string }) {
   }
   if (names.size) throw new Error('Missing eSpeak dictionary data for ' + [...names].join(', '))
   const packageDir = 'node_modules/' + engine + '/'
-  return {
+  const files = {
     'index.mjs': await readFile(entry),
     'engine.mjs': await readFile(join(directory, 'engine.mjs')),
     'synthesize.mjs': await readFile(join(directory, compact ? 'preload.mjs' : 'synthesize.mjs')),
@@ -35,6 +45,10 @@ async function bundleSpeech({ source }: { source: string }) {
     [packageDir + 'COPYING']: await asset('COPYING'),
     [packageDir + 'espeak-ng.js']: code,
     ...(compact ? {} : { [packageDir + 'espeak-ng.data']: data }),
+  }
+  return {
+    ...files,
+    'revision.mjs': Buffer.from('export default ' + JSON.stringify(speechRevision(files))),
   }
 }
 

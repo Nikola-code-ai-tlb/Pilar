@@ -58,6 +58,7 @@
     "@eslint/js": "10.0.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@neon/config": "1.16.0",
+    "@neon/config-runtime": "1.15.0",
     "@playwright/mcp": "0.0.87",
     "@playwright/test": "1.66.0",
     "@tailwindcss/vite": "4",

@@ -81,6 +81,9 @@ importers:
       '@neon/config':
         specifier: 1.16.0
         version: 1.16.0
+      '@neon/config-runtime':
+        specifier: 1.15.0
+        version: 1.15.0
       '@playwright/mcp':
         specifier: 0.0.87
         version: 0.0.87

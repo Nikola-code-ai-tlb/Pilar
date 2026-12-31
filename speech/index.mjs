@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { speak } from './engine.mjs'
 import voices from './voices.mjs'
+import revision from './revision.mjs'
 
 const secret = process.env.SPEECH_SECRET
 if (!secret?.trim()) throw new Error('SPEECH_SECRET is required')
@@ -29,6 +30,8 @@ export default {
       !['slow', 'native'].includes(speed)
     )
       return new Response(null, { status: 400 })
-    return speak(language, text, speed === 'slow', variant)
+    const response = await speak(language, text, speed === 'slow', variant)
+    if (revision) response.headers.set('X-Pilar-Speech-Revision', revision)
+    return response
   },
 }

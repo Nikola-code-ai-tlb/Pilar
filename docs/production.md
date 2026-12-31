@@ -6,9 +6,19 @@
 
 [Deploy Pilar](../.github/workflows/deploy.yml) runs on pushes to `main`. A separate job runs type checks, lint and tests, then replays the schema on disposable PostgreSQL 18 with mock Auth tables. It checks an upgrade, a repeat run and rollback of a deliberately failed batch. The production job builds the connected site with Google and Plus enabled, tests it in Chromium and checks Cloudflare bindings before migrating Neon.
 
-The GitHub `production` environment allows only the `main` branch. It holds `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with the Individual Workers Editor role for Pilar. The build uses the public `VITE_NEON_AUTH_URL` and `VITE_CONTACT_EMAIL` settings. Only the migration step receives `DATABASE_URL_UNPOOLED` (the direct schema owner connection) and `NEON_BRANCH_ID` from encrypted environment secrets. When rotating these, check the endpoint against the production Auth URL. Keep the Worker's pooled connection, Stripe, ElevenLabs and speech credentials in Cloudflare.
+The GitHub `production` environment allows only the `main` branch. It holds `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with the Individual Workers Editor role for Pilar. The build uses the public `VITE_NEON_AUTH_URL` and `VITE_CONTACT_EMAIL` settings. Only the migration step receives `DATABASE_URL_UNPOOLED` (the direct schema owner connection). Both migrations and speech use the same `NEON_BRANCH_ID` and Auth endpoint. Keep the Worker's pooled connection, Stripe, ElevenLabs and speech credentials in Cloudflare.
 
-Releases run one at a time. The workflow checks the head of `main` before migration and again before publishing the Worker and site together. The last step compares the live homepage and privacy page with the build and checks the commit SHA in the `X-Pilar-Revision` header on `/api/health`. Deploy the separate Neon speech function with `pnpm deploy:neon` when it changes.
+Releases run one at a time. The workflow checks the head of `main` before migration, before deploying a changed speech function and before publishing the Worker and site together. The last step compares the live homepage and privacy page with the build and checks the commit SHA in the `X-Pilar-Revision` header on `/api/health`.
+
+### Neon speech releases
+
+ElevenLabs remains the primary narrator. Every release checks the private Neon fallback using a fixed phrase. The check requires anonymous requests to fail and validates the WAV data, word timings and duration at both speeds. It sends no reader data and consumes no ElevenLabs credits.
+
+The [speech release script](../scripts/release-speech.mjs) packages only the files selected by [neon.ts](../neon.ts), including the voice registry and dictionaries. Before migrations, the workflow extracts that ZIP outside the checkout and tests the function offline with a temporary secret. An authenticated response identifies the running bundle by a hash of those files. When the live hash matches the build, the workflow skips the upload. Otherwise it checks the existing function's branch, URL, runtime and secret names, deploys only `speech`, waits for the new deployment to become active and checks both recordings against the expected revision. Cloudflare publication requires these checks to pass.
+
+Store `NEON_PROJECT_ID` and a [project-scoped Neon API key](https://neon.com/docs/manage/api-keys) named `NEON_API_KEY` in the GitHub `production` environment. Only the upload step receives the key. Its scope is the whole Pilar project. Keep `SPEECH_SECRET` in that environment for the authenticated checks, matching the bearer already shared by Neon and Cloudflare. The [deployment request](https://neon.com/docs/reference/api/functions/create-project-branch-function-deployment) inherits the existing Neon secrets. It does not reconfigure Auth or redeploy other functions.
+
+Keep the speech API compatible with the current Worker. If the upload times out, check the active deployment before retrying. A failed check blocks Cloudflare publication. A successful Neon deployment remains active even if a later stage fails. If a broken function cannot pass the initial check, restore the last working speech package on the selected branch and rerun the workflow. Use the full `pnpm deploy:neon` command for provisioning, as it also manages Auth and migrations.
 
 ### Adding migrations
 

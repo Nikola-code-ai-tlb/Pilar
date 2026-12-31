@@ -14,7 +14,7 @@ Follow the [production release guide](production.md) for Google sign-in and Stri
 
 The [speech bundle](../neon.ts) stages the pinned [eSpeak NG Emscripten build](https://github.com/echogarden-project/espeak-ng-emscripten), license and 18 dictionaries. The function authenticates the Worker using `SPEECH_SECRET` before starting synthesis. The browser never receives this secret.
 
-The initial live deployment used `PILAR_COMPACT_SPEECH=1` to fit the MCP upload limit. In this mode the function loads public voice data from jsDelivr or unpkg once per cold start and [verifies its SHA-256 checksum](../speech/preload.mjs). Neither service receives lesson content. The default CLI bundle carries voice data in the archive and works independently of those CDNs.
+The [production workflow](production.md#neon-speech-releases) packages voice data inside the function archive. The optional `PILAR_COMPACT_SPEECH=1` mode for manual uploads loads public voice data from jsDelivr or unpkg once per cold start and [verifies its SHA-256 checksum](../speech/preload.mjs). Neither service receives lesson content.
 
 ## Cloudflare
 

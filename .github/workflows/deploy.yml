@@ -91,6 +91,22 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/cloudflare-release.mjs preflight
+      - name: Package the standalone Neon speech function
+        id: speech
+        run: node scripts/release-speech.mjs package
+      - name: Test the packaged speech function offline with temporary credentials
+        env:
+          SPEECH_REVISION: ${{ steps.speech.outputs.revision }}
+        run: node scripts/rehearse-speech.mjs
+      - name: Verify existing speech and compare bundle revisions
+        id: live_speech
+        timeout-minutes: 2
+        env:
+          NEON_BRANCH_ID: ${{ secrets.NEON_BRANCH_ID }}
+          PILAR_AUTH_URL: ${{ secrets.VITE_NEON_AUTH_URL }}
+          SPEECH_SECRET: ${{ secrets.SPEECH_SECRET }}
+          SPEECH_REVISION: ${{ steps.speech.outputs.revision }}
+        run: node scripts/release-speech.mjs check
       - name: Guard against stale migrations
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,6 +119,30 @@ jobs:
           NEON_BRANCH_ID: ${{ secrets.NEON_BRANCH_ID }}
           PILAR_AUTH_URL: ${{ secrets.VITE_NEON_AUTH_URL }}
         run: node scripts/release-database.mjs
+      - name: Guard against stale speech deployments
+        if: steps.live_speech.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Deploy changed speech bundle to the existing Pilar function
+        if: steps.live_speech.outputs.changed == 'true'
+        timeout-minutes: 5
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+          NEON_BRANCH_ID: ${{ secrets.NEON_BRANCH_ID }}
+          PILAR_AUTH_URL: ${{ secrets.VITE_NEON_AUTH_URL }}
+        run: node scripts/release-speech.mjs deploy
+      - name: Verify live speech before publishing the Worker
+        if: steps.live_speech.outputs.changed == 'true'
+        timeout-minutes: 4
+        env:
+          NEON_BRANCH_ID: ${{ secrets.NEON_BRANCH_ID }}
+          PILAR_AUTH_URL: ${{ secrets.VITE_NEON_AUTH_URL }}
+          SPEECH_SECRET: ${{ secrets.SPEECH_SECRET }}
+          SPEECH_REVISION: ${{ steps.speech.outputs.revision }}
+        run: node scripts/release-speech.mjs verify
       - name: Guard against stale deployments
         env:
           GH_TOKEN: ${{ github.token }}

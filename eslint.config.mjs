@@ -39,6 +39,8 @@ export default ts.config(
           'AbortController',
           'AbortSignal',
           'fetch',
+          'Blob',
+          'FormData',
           'console',
           'crypto',
           'setTimeout',
