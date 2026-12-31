@@ -23,7 +23,7 @@ for (const kind of ['reference', 'subject', 'generated'] as const)
     await page.route('**' + path + '*', (route) => {
       const request = route.request()
       expect(request.headers().authorization).toBe('Bearer ' + jwt)
-      expect(new URL(request.url()).search).toBe(kind === 'generated' ? '' : '?v=2')
+      expect(new URL(request.url()).search).toBe(kind === 'generated' ? '' : '?v=2-' + kind)
       return route.fulfill({ path: 'public/heroes/nessebar.webp', contentType: 'image/webp' })
     })
     const image = page.locator('.lesson-hero img.engraving')

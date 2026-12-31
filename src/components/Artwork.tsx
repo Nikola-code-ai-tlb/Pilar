@@ -23,7 +23,7 @@ export function LessonArtwork({
     const signal = controller.signal
     let url = ''
     async function load() {
-      const version = artwork === 'generated' ? '' : '?v=2'
+      const version = artwork === 'generated' ? '' : '?v=2-' + artwork
       const response = user
         ? await fetch('/api/artwork/' + encodeURIComponent(id) + version, {
             headers: { Authorization: 'Bearer ' + (await accessToken(user)) },

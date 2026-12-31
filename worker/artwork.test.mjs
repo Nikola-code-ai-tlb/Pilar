@@ -230,6 +230,15 @@ test('a failed photo render retries with just the reading and style, never expos
   assert.equal((await artworkResponse(env, user, { ...lesson, artwork: 'publisher' })).status, 404)
 })
 
+test('an unreviewed photo cannot displace the subject of the lesson', async (t) => {
+  const { env, user, requests } = studio(t)
+  env.brief = 'unusable'
+  assert.equal(await saveArtwork(env, user, lesson, '/crystal.webp'), 'subject')
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].form.has('input_image_1'), false)
+  assert.equal(new Uint8Array(await requests[0].form.get('input_image_0').arrayBuffer())[5], 19)
+})
+
 test('bad style input and an unavailable reviewer leave an adapted-title prompt, never raw metadata', async (t) => {
   const { env, user, requests } = studio(t)
   env.IMAGES.input = () => {

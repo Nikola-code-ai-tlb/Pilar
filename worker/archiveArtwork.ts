@@ -3,8 +3,8 @@ import { query } from './database.ts'
 
 type Job = CoverLesson & { user_id: string; image_url: string | null; attempts: number }
 
-// Upgrade only explicitly queued legacy covers or missing art. Never reserve
-// a learner request, move a schedule, or replace a current illustration.
+// A reviewer can also reject a photo-based illustration by queuing its lesson
+// without another source URL. A passage-based cover is final.
 export async function refreshArchivedCovers(env: Env) {
   const jobs = await query<Job>(
     env,
@@ -13,11 +13,12 @@ export async function refreshArchivedCovers(env: Env) {
       select q.user_id,q.lesson_id from pilar.archive_artwork q
       join pilar.lessons l on (l.user_id,l.id)=(q.user_id,q.lesson_id)
       where q.retry_at <= now() and q.attempts < 3 and l.available_at <= now()
-        and coalesce(l.content->>'artwork','') in ('','publisher','generated')
+        and (coalesce(l.content->>'artwork','') in ('','publisher','generated')
+          or (l.content->>'artwork'='reference' and q.image_url is null))
         and not exists(select from pilar.deletion_requests d where d.user_id=q.user_id)
-      order by q.retry_at,q.lesson_id limit 14 for update of q skip locked
+      order by q.retry_at,q.lesson_id limit 7 for update of q skip locked
     )
-    update pilar.archive_artwork q set attempts=q.attempts+1, retry_at=now()+interval '15 minutes'
+    update pilar.archive_artwork q set attempts=q.attempts+1, retry_at=now()+interval '14 minutes'
     from due join pilar.lessons l on (l.user_id,l.id)=(due.user_id,due.lesson_id)
     where (q.user_id,q.lesson_id)=(due.user_id,due.lesson_id)
     returning q.user_id,q.image_url,q.attempts,l.id,l.connector_id,l.source_url,l.source_title,
@@ -43,7 +44,7 @@ export async function refreshArchivedCovers(env: Env) {
       delete from pilar.archive_artwork q using saved
       where (q.user_id,q.lesson_id)=(saved.user_id,saved.id) returning 1`,
     )
-    if (updated && job.artwork) {
+    if (updated && (job.artwork === 'publisher' || job.artwork === 'generated')) {
       // Keep the old source until the new private file and its pointer are durable.
       await env.AUDIO.delete(legacyArtworkKey(job.user_id, job.id))
     } else if (!updated) {

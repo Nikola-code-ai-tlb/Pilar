@@ -25,6 +25,7 @@ test('cron fills queued archive covers once, limits retries and preserves the li
     'Unqueued',
     'Old photo',
     'Old drawing',
+    'Rejected reference',
   ].entries()) {
     const id = (ids[title] = crypto.randomUUID())
     const content = {
@@ -34,7 +35,8 @@ test('cron fills queued archive covers once, limits retries and preserves the li
       audio: { native: { starts: [0], url: '/recording' } },
       ...(title === 'Extra' && { extra: true }),
       paragraphs: [{ text: 'A player with a ball.' }],
-      ...(title === 'Existing' && { artwork: 'reference' }),
+      ...(title === 'Existing' && { artwork: 'subject' }),
+      ...(title === 'Rejected reference' && { artwork: 'reference' }),
       ...(title === 'Old photo' && { artwork: 'publisher' }),
       ...(title === 'Old drawing' && { artwork: 'generated' }),
     }
@@ -81,6 +83,7 @@ test('cron fills queued archive covers once, limits retries and preserves the li
   expected.lessons[1].content.artwork = 'subject'
   expected.lessons[6].content.artwork = 'reference'
   expected.lessons[7].content.artwork = 'subject'
+  expected.lessons[8].content.artwork = 'subject'
   const image = await readFile('public/heroes/football.webp')
   const prompts = []
   const saved = []
@@ -169,7 +172,9 @@ test('cron fills queued archive covers once, limits retries and preserves the li
   )
   assert.deepEqual(
     saved.sort(),
-    [ids.Photo, ids.Extra, ids['Old photo'], ids['Old drawing']].map((id) => artworkKey(user, id)).sort(),
+    [ids.Photo, ids.Extra, ids['Old photo'], ids['Old drawing'], ids['Rejected reference']]
+      .map((id) => artworkKey(user, id))
+      .sort(),
   )
   await db.query('delete from pilar.lessons where id=$1', [ids.Retry])
   assert.deepEqual(await queue(), waiting.slice(0, 2))

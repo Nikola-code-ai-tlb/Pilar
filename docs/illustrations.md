@@ -18,7 +18,9 @@ Pilar saves the finished illustration privately with the recording. The browser 
 
 The scheduled Worker can fill missing covers and upgrade legacy `publisher` and `generated` covers on released lessons, including extra readings and earlier versions. Queue reviewed lesson and owner IDs in `pilar.archive_artwork` after checking the target and a recovery point. An archived publisher photo can serve as the reference directly. A public image URL is optional for built-in sources. The queue is private and has no browser endpoint.
 
-Every 15 minutes the Worker takes up to 14 requests, processing two at once. A successful save merges only the artwork type into the existing lesson and removes its queue entry before retiring the previous file. The job skips current illustrations, future deliveries and accounts awaiting deletion. A failed item has up to three attempts, then stays in the queue for inspection. This uses no learner request slots. Verify both the saved cover type and its private object before closing the update.
+To reject a photo-based illustration after review, queue that specific `reference` edition with a null image URL. Pilar redraws it from the passage. A `subject` edition is final.
+
+Every 15 minutes the Worker takes up to seven requests, processing two at once. A successful save merges only the artwork type into the existing lesson and removes its queue entry before retiring the previous file. The job skips future deliveries and accounts awaiting deletion. A failed item has up to three attempts, then stays in the queue for inspection. This uses no learner request slots. Verify both the saved cover type and its private object before closing the update.
 
 ## Illustrated words
 
