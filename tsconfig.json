@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
+    "types": [
+      "vite/client",
+      "node"
+    ],
+    "noUnusedLocals": true
+  },
+  "include": [
+    "src",
+    "tests",
+    "pilot-tests",
+    "playwright.pilot.config.ts",
+    "playwright.beta.config.ts",
+    "playwright.membership.config.ts",
+    "vite.config.ts",
+    "neon.ts",
+    "playwright.config.ts"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "pilar-audio-check",
+  "compatibility_date": "2026-12-10",
+  "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "pilar-local-test" }]
+}

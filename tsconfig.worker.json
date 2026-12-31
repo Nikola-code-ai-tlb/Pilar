@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "ESNext"
+    ],
+    "types": [
+      "@cloudflare/workers-types",
+      "node"
+    ],
+    "target": "ESNext"
+  },
+  "include": [
+    "worker/**/*.ts",
+    "src/model.ts"
+  ]
+}

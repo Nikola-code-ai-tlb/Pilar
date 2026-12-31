@@ -1,0 +1,232 @@
+.masthead {
+  height: var(--head);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0 clamp(30px, 4.15vw, 80px);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 5;
+  background: var(--paper);
+}
+.brand-box,
+.brand,
+nav,
+nav button,
+.utilities,
+.lang-trigger,
+.rail-link {
+  display: flex;
+  align-items: center;
+}
+.brand {
+  font: 540 43px/0.94 var(--font-display);
+  letter-spacing: -2px;
+  gap: 10px;
+  padding-top: 7px;
+}
+.brand img {
+  width: 33px;
+  height: 38px;
+  transform: translateY(-4px);
+}
+[data-theme='dark'] .brand img {
+  filter: brightness(1.75);
+}
+.masthead nav {
+  height: 100%;
+  gap: clamp(22px, 3vw, 54px);
+  margin-left: 7vw;
+}
+nav button,
+.lang-trigger,
+.mobile-menu button {
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  height: 100%;
+}
+nav button {
+  position: relative;
+  color: var(--muted);
+}
+nav button[aria-current] {
+  color: var(--accent);
+}
+nav button[aria-current]::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--metal);
+}
+.masthead nav svg {
+  width: 19px;
+  height: 19px;
+}
+.utilities {
+  gap: 20px;
+}
+.lang-trigger {
+  height: 44px;
+  gap: 9px;
+}
+.flag {
+  height: 19px;
+  width: 19px;
+  overflow: hidden;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--wash);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #4a4e692e;
+  text-transform: uppercase;
+  font: 600 10px var(--font-mono);
+}
+.flag-ru {
+  background: linear-gradient(#fff 33.33%, #345595 33.33% 66.66%, #ca4134 66.66%);
+  font-size: 0;
+}
+.flag::before {
+  content: attr(data-code);
+}
+.flag-es {
+  background: linear-gradient(#ac251c 25%, #f4c44c 25% 75%, #ac251c 75%);
+  font-size: 0;
+}
+.flag-fr,
+.flag-it {
+  background: linear-gradient(90deg, #234790 33%, #fff 33% 66%, #c23c34 66%);
+  font-size: 0;
+}
+.flag-it {
+  background: linear-gradient(90deg, #388951 33%, #fff 33% 66%, #c23c34 66%);
+}
+.flag-de {
+  background: linear-gradient(#171717 33%, #c23c34 33% 66%, #f4c44c 66%);
+  font-size: 0;
+}
+.avatar {
+  border: 1px solid #9a8c9866;
+  background: color-mix(in srgb, var(--color-almond-silk) 42%, var(--panel));
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+[data-theme='dark'] .avatar {
+  background: var(--tint);
+}
+.avatar:hover {
+  box-shadow: 0 0 0 3px var(--wash);
+}
+.layout {
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  min-height: calc(100dvh - var(--head));
+}
+.rail {
+  background: var(--floor);
+  border-right: 1px solid var(--border);
+  position: relative;
+  z-index: 3;
+}
+.rail::after {
+  content: '';
+  position: absolute;
+  inset: 0 4px 0 auto;
+  border-right: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  pointer-events: none;
+}
+.column-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(32px, 6vh, 72px) 0 42px;
+  position: sticky;
+  top: 0;
+}
+.rail-label,
+.order-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+}
+.rail-label {
+  color: var(--muted);
+  letter-spacing: 0.16em;
+  font-size: 11px;
+}
+.rail-label span {
+  width: 23px;
+  border-top: 1px solid var(--border);
+}
+.column-inner h2 {
+  font: 500 28px/1.4 var(--font-serif);
+  letter-spacing: -0.045em;
+  margin: 8px 0 22px;
+}
+.column-inner h2 span {
+  color: var(--muted);
+  font-size: 0.77em;
+  letter-spacing: -0.015em;
+}
+.rail .pilar-column {
+  height: clamp(340px, 48vh, 480px);
+}
+.order-label {
+  font: italic 20px/1.3 var(--font-display);
+  text-transform: capitalize;
+  margin-top: 22px;
+  color: var(--plum);
+  gap: 8px;
+}
+.order-label svg {
+  width: 17px;
+  margin-bottom: 5px;
+}
+.order-label svg:last-child {
+  transform: scaleX(-1);
+}
+.rail-link {
+  font-size: 13px;
+  color: var(--muted);
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding: 18px 12px;
+  border-top: 1px solid var(--border);
+  width: 62%;
+}
+.loading,
+.welcome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  min-height: 78dvh;
+  gap: 22px;
+}
+.welcome .text-button {
+  align-self: center;
+}
+.loading img {
+  width: 42px;
+}
+.message,
+.audio-error {
+  padding: 12px;
+  text-align: center;
+  color: var(--accent);
+  background: var(--panel);
+  font-size: 14px;
+}
+.message button {
+  vertical-align: middle;
+}

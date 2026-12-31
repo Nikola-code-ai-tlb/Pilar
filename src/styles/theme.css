@@ -1,0 +1,24 @@
+/* Extracted from Pilar / Reader specifications, Figma 2:20 */
+@theme {
+  --color-seashell: #f2e9e4;
+  --color-indigo-space: #22223b;
+  --color-dusty-grape: #4a4e69;
+  --color-lilac-ash: #9a8c98;
+  --color-almond-silk: #c9ada7;
+  --spacing-desktop-width: 1440px;
+  --spacing-desktop-height: 900px;
+  --spacing-mobile-width: 390px;
+  --spacing-mobile-height: 844px;
+  --spacing-sidebar: 264px;
+  --spacing-masthead: 80px;
+  --spacing-page: 1000px;
+  --spacing-reading: 820px;
+  --spacing-gutter: 24px;
+  --spacing-dock: 84px;
+  --spacing-mobile-gutter: 20px;
+  --spacing-mobile-masthead: 64px;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-serif: 'Source Serif 4 Variable', Georgia, serif;
+  --font-mono: 'JetBrains Mono Variable', monospace;
+  --font-display: 'Newsreader Variable', 'Source Serif 4 Variable', Georgia, serif;
+}

@@ -1,0 +1,176 @@
+import { DomUtils, Parser, parseDocument } from 'htmlparser2'
+
+export const clean = (text: string) =>
+  text
+    .replace(/\s+/g, ' ')
+    .replace(/[\p{Cc}\u200b\uFEFF]/gu, '')
+    .trim()
+
+function isoDate(value?: string) {
+  const time = Date.parse(value ?? '')
+  return Number.isFinite(time) ? new Date(time).toISOString() : null
+}
+
+/** Keep the beginning of the article intact and prefer whole sentences. */
+export function excerpt(raw: string, maxWords: number) {
+  const text = clean(raw.slice(0, 16000))
+  const budget = Math.max(1, Math.min(500, Math.floor(maxWords)))
+  const words = new Intl.Segmenter(undefined, { granularity: 'word' })
+  let boundary = text.length
+  let count = 0
+  for (const word of words.segment(text)) {
+    if (word.isWordLike && ++count > budget) {
+      boundary = word.index
+      break
+    }
+  }
+  if (boundary === text.length) return text
+  const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
+  let end = 0
+  for (const sentence of sentences.segment(text)) {
+    const next = sentence.index + sentence.segment.length
+    if (next > boundary) break
+    if (!/\b(?:Dr|Mr|Mrs|Ms|Prof|St)\.\s*$/.test(sentence.segment)) end = next
+  }
+  // For a long opening sentence, make truncation explicit.
+  return end
+    ? text.slice(0, end).trim()
+    : text
+        .slice(0, boundary)
+        .trim()
+        .replace(/[,;:–—-]$/, '') + '…'
+}
+
+const ignored = new Set([
+  'script',
+  'style',
+  'noscript',
+  'template',
+  'svg',
+  'iframe',
+  'nav',
+  'header',
+  'footer',
+  'aside',
+  'figure',
+  'figcaption',
+  'form',
+  'button',
+  'dialog',
+  'menu',
+  'audio',
+  'video',
+  'address',
+])
+const nuisance =
+  /(?:^|[\s_-])(?:ad|ads|advert(?:ising|isement)?|banner|byline|caption|comments?|cookie|copyright|footer|menu|nav|newsletter|promo|recommendations?|related|share|sidebar|social|sponsored|subscribe|toolbar)(?:[\s_-]|$)/i
+const boilerplate =
+  /^(?:advertisement|all rights reserved|skip to |read (?:more|also)|continue reading|subscribe\b|sign (?:up|in)\b|share (?:this|the)|follow us|click here|accept all cookies|image credit|photo(?:graph)?(?: by|:)|©)/i
+const articleRegion =
+  /\b(?:article[-_]?body|story[-_]?body|entry[-_]?content|body[-_]?copy|post[-_]?content|text[-_]block)\b/i
+
+/**
+ * Parse text events only. No script execution, DOM insertion, resource loads
+ * or entity resolution outside the document. Prefer article paragraphs to
+ * unrelated page chrome. Pages without a semantic article can still use <p>.
+ */
+export function extractArticle(html: string) {
+  const stack: { skip: boolean; rank: number; name: string }[] = []
+  const paragraphs: string[][] = [[], [], []]
+  let title = '',
+    heading = '',
+    socialTitle = '',
+    date = '',
+    fallback = '',
+    current = ''
+  let inParagraph = false
+  const parser = new Parser({
+    onopentag(name, a) {
+      const parent = stack.at(-1)
+      if (stack.length > 160) throw new Error('Article markup too deeply nested')
+      const markers = [a.id, a.class, a.role, a.itemprop, a['data-component']].join(' ')
+      const skip =
+        !!parent?.skip ||
+        ignored.has(name) ||
+        (!['html', 'body', 'main', 'article'].includes(name) && nuisance.test(markers)) ||
+        a.hidden !== undefined ||
+        a['aria-hidden'] === 'true' ||
+        /display:\s*none/i.test(a.style ?? '')
+      const rank =
+        name === 'article' || a.id === 'text' || articleRegion.test(markers)
+          ? 2
+          : name === 'main' || a.role === 'main'
+            ? 1
+            : 0
+      stack.push({ skip, rank: Math.max(parent?.rank ?? 0, rank), name })
+      if (skip) return
+      if (name === 'meta') {
+        const field = a.property || a.name || a.itemprop
+        if (field === 'og:title' && a.content) socialTitle = a.content
+        if (['article:published_time', 'datePublished', 'pubdate', 'date'].includes(field) && a.content)
+          date = a.content
+      }
+      if (name === 'time' && !date && a.datetime) date = a.datetime
+      if (name === 'p') {
+        current = ''
+        inParagraph = true
+      }
+      if (name === 'br' && inParagraph) current += ' '
+      if (['p', 'br', 'div', 'section', 'h1', 'h2', 'h3', 'li'].includes(name) && fallback.length < 20000)
+        fallback += '\n'
+    },
+    ontext(data) {
+      const parent = stack.at(-1)
+      if (parent?.skip) return
+      if (parent?.name === 'title') title += data
+      else if (parent?.name === 'h1') heading += data
+      else {
+        if (inParagraph) current += data
+        if (fallback.length < 20000) fallback += data
+      }
+    },
+    onclosetag(name) {
+      const element = stack.pop()
+      if (!element || element.skip || name !== 'p') return
+      inParagraph = false
+      const value = clean(current)
+      if (value.length >= 15 && !boilerplate.test(value)) paragraphs[element.rank].push(value)
+    },
+  })
+  parser.end(html)
+  const chunks =
+    paragraphs.reverse().find((parts) => parts.length) ??
+    fallback
+      .split('\n')
+      .map(clean)
+      .filter((value) => value.length >= 15 && !boilerplate.test(value))
+  return {
+    title: clean(socialTitle || heading || title).slice(0, 300),
+    publishedAt: isoDate(date),
+    rawText: [...new Set(chunks)].join('\n'),
+  }
+}
+
+export function feedEntries(xml: string) {
+  const doc = parseDocument(xml, { xmlMode: true, lowerCaseTags: true, lowerCaseAttributeNames: true })
+  return DomUtils.findAll((el) => el.name === 'item' || el.name === 'entry', doc.children)
+    .slice(0, 50)
+    .map((item) => {
+      const elements = DomUtils.getChildren(item).filter((child) => 'attribs' in child)
+      const field = (tag: string) => {
+        const el = elements.find((e) => e.name === tag)
+        return el ? DomUtils.textContent(el).trim() : ''
+      }
+      const atomLink = elements.find(
+        (e) => e.name === 'link' && e.attribs.href && (!e.attribs.rel || e.attribs.rel === 'alternate'),
+      )
+      const snippet = field('content:encoded') || field('content') || field('description') || field('summary')
+      const title = field('title').replace(/<[^>]+>/g, ' ')
+      return {
+        title: clean(title).slice(0, 300),
+        link: atomLink?.attribs.href || field('link') || field('guid'),
+        publishedAt: isoDate(field('pubdate') || field('published') || field('dc:date') || field('updated')),
+        summary: extractArticle(snippet.slice(0, 16000)).rawText,
+      }
+    })
+}

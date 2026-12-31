@@ -1,0 +1,545 @@
+[data-opening-reader] .landing-preview {
+  display: none;
+}
+.intro {
+  --page: min(86%, 1344px);
+  --soft: #f1ebf1;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100svh;
+}
+.intro-width {
+  width: var(--page);
+  margin-inline: auto;
+}
+.intro-header {
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 2;
+}
+.intro-header > div,
+.intro-actions,
+.intro footer,
+.intro-languages > div,
+.intro-languages :is(button, a),
+.intro-listen,
+.intro-copy .overline {
+  display: flex;
+  align-items: center;
+}
+.intro-header > div {
+  height: 88px;
+  justify-content: space-between;
+}
+.intro-header nav {
+  gap: clamp(24px, 3.1vw, 52px);
+}
+.intro-header nav,
+.intro-signin,
+.intro footer {
+  font-size: 15px;
+  font-weight: 500;
+}
+.intro-header nav a,
+.intro-signin {
+  padding-block: 12px;
+}
+.intro-actions {
+  gap: 28px;
+}
+.intro .primary {
+  border-radius: 9px;
+  font-weight: 550;
+  font-size: 15px;
+  padding-inline: 22px;
+}
+.intro-menu {
+  display: none;
+}
+.intro-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: clamp(505px, 42.5vw, 682px);
+  padding-block: 64px;
+}
+.intro-copy {
+  z-index: 1;
+  width: 53%;
+}
+.intro .overline {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0.135em;
+}
+.intro-copy .overline {
+  gap: 12px;
+}
+.intro-copy .overline svg {
+  width: 23px;
+  height: 23px;
+}
+.intro h1,
+.intro h2:not(.overline),
+.intro h3 {
+  font-family: var(--font-display);
+  font-weight: 480;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+}
+.intro h1 {
+  font-size: clamp(52px, 5.72vw, 92px);
+  margin: 30px 0 18px;
+}
+.intro h1 em {
+  display: block;
+  color: var(--accent);
+  font-weight: 430;
+}
+.intro p {
+  color: var(--muted);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.intro-copy p {
+  max-width: min(490px, 83%);
+  font-size: clamp(17px, 1.34vw, 21px);
+  line-height: 1.62;
+}
+.intro-copy .intro-actions {
+  margin-top: 34px;
+  gap: 32px;
+}
+.intro-copy .primary {
+  font-size: 16px;
+  min-height: 56px;
+  padding-inline: 26px;
+  gap: 18px;
+}
+.intro-listen {
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 550;
+  min-height: 48px;
+}
+.intro-listen span {
+  color: var(--accent);
+  border: 1.5px solid;
+  border-radius: 50%;
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+}
+.intro-listen svg.lucide {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+.intro-listen .lucide-play {
+  margin-left: 2px;
+}
+.intro-listen:hover span {
+  background: var(--wash);
+}
+.intro-art {
+  position: absolute;
+  width: 57%;
+  right: -4%;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, #000 9%, #000 95%, transparent);
+}
+.intro-languages,
+.intro-membership {
+  background: color-mix(in srgb, var(--soft) 70%, var(--paper));
+  border-block: 1px solid var(--border);
+}
+.intro-languages > div {
+  min-height: 100px;
+  justify-content: space-between;
+  gap: 12px;
+}
+.intro-languages .overline {
+  font-size: 12px;
+}
+.intro-languages :is(a, button) {
+  font-size: 16px;
+  font-weight: 500;
+  gap: 12px;
+  min-height: 44px;
+}
+.intro-languages .flag {
+  width: 25px;
+  height: 25px;
+}
+.intro-languages button {
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  gap: 6px;
+}
+.intro-languages button:hover {
+  text-decoration: underline;
+}
+.intro-all {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+}
+.intro-all li > * {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-block: 10px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--border);
+}
+.intro-all a {
+  color: var(--accent);
+  font-weight: 600;
+}
+.intro-all bdi,
+.intro-all small {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+.intro-method,
+.intro-faq,
+.intro-membership > div {
+  padding-block: clamp(64px, 6.5vw, 108px);
+}
+.intro h2:not(.overline) {
+  font-size: clamp(40px, 4vw, 64px);
+}
+.intro h3 {
+  font-size: clamp(26px, 2.15vw, 36px);
+  letter-spacing: -0.025em;
+  line-height: 1.17;
+  margin: 12px 0;
+}
+.intro-method {
+  text-align: center;
+}
+.intro-method > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5%;
+  margin-top: 42px;
+}
+.intro-method img {
+  width: 100%;
+  mix-blend-mode: multiply;
+  margin: 0 auto 24px;
+}
+.intro-method span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.intro-method span::before,
+.intro-method span::after {
+  content: '';
+  width: 34px;
+  height: 1px;
+  background: var(--border);
+}
+.intro-method p {
+  max-width: 38ch;
+  margin: auto;
+}
+.intro-faq,
+.intro-membership > div {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  gap: 10%;
+}
+.intro-membership > div {
+  align-items: center;
+}
+.intro-membership h2,
+.intro-membership .overline + h3 {
+  margin-block: 18px;
+}
+.intro-membership p + p {
+  margin-top: 12px;
+}
+.intro-membership :is(.primary, .secondary) {
+  margin-top: 24px;
+}
+.intro-membership .secondary {
+  color: var(--accent);
+  border-color: currentColor;
+  padding-inline: 22px;
+  background: transparent;
+  font-size: 15px;
+}
+.intro-membership .secondary:hover {
+  background: var(--paper);
+}
+.intro-faq details {
+  border-bottom: 1px solid var(--border);
+}
+.intro-faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+  font-size: 18px;
+  padding-block: 20px;
+  font-weight: 500;
+}
+.intro-faq details[open] svg {
+  transform: rotate(180deg);
+}
+.intro-faq p {
+  padding-bottom: 24px;
+}
+.intro footer {
+  border-top: 1px solid var(--border);
+  gap: 28px;
+  padding-block: 32px;
+  flex-wrap: wrap;
+}
+.intro footer .brand {
+  margin-right: auto;
+  font-size: 34px;
+}
+.intro footer .brand img {
+  width: 26px;
+}
+@media (max-width: 1150px) {
+  .intro {
+    --page: 90%;
+  }
+  .intro-header nav {
+    gap: 24px;
+  }
+  .intro-art {
+    right: -3%;
+  }
+  .intro-languages :is(a, button) {
+    gap: 8px;
+    font-size: 14px;
+  }
+  .intro-languages .flag {
+    width: 22px;
+    height: 22px;
+  }
+  .intro-copy .intro-actions {
+    gap: 20px;
+  }
+  .intro-copy .primary {
+    padding-inline: 18px;
+    gap: 10px;
+  }
+}
+@media (max-width: 960px) {
+  .intro-header > div {
+    height: 72px;
+  }
+  .intro-header .brand {
+    font-size: 38px;
+  }
+  .intro-header .brand img {
+    width: 28px;
+  }
+  .intro-header nav {
+    display: none;
+  }
+  .intro-header nav[data-open='true'] {
+    display: grid;
+    position: absolute;
+    inset: 100% 0 auto;
+    background: var(--panel);
+    padding: 12px 5%;
+    gap: 0;
+    border-block: 1px solid var(--border);
+    box-shadow: 0 12px 16px var(--shade);
+  }
+  .intro-header .intro-menu {
+    display: grid;
+  }
+  .intro-header .intro-actions {
+    gap: 16px;
+  }
+  .intro-copy .intro-actions {
+    gap: 16px;
+  }
+  .intro-copy .primary,
+  .intro-listen {
+    font-size: 14px;
+  }
+  .intro-copy .primary {
+    min-height: 48px;
+    padding-inline: 16px;
+  }
+  .intro-copy p {
+    max-width: 84%;
+    font-size: 16px;
+  }
+  .intro h1 {
+    font-size: 6vw;
+  }
+  .intro-hero {
+    min-height: 424px;
+    padding-block: 48px;
+  }
+  .intro-languages > div {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 26px;
+    padding-block: 20px;
+  }
+  .intro-languages .overline {
+    width: 100%;
+    text-align: center;
+  }
+  .intro-method > div {
+    gap: 24px;
+  }
+  .intro-method p {
+    font-size: 15px;
+  }
+  .intro-faq,
+  .intro-membership > div {
+    gap: 6%;
+  }
+}
+@media (max-width: 760px) {
+  .intro {
+    --page: calc(100% - 40px);
+  }
+  .intro-hero {
+    flex-direction: column;
+    padding-block: 48px 22px;
+    text-align: center;
+  }
+  .intro-copy {
+    width: 100%;
+  }
+  .intro-copy .overline,
+  .intro-copy .intro-actions {
+    justify-content: center;
+  }
+  .intro-copy .overline {
+    font-size: 11px;
+    gap: 8px;
+  }
+  .intro-copy .overline svg {
+    width: 20px;
+    height: 20px;
+  }
+  .intro h1 {
+    font-size: clamp(36px, 10.75vw, 64px);
+    margin: 24px 0 14px;
+  }
+  .intro-copy p {
+    max-width: min(41ch, 100%);
+    margin: auto;
+    line-height: 1.55;
+  }
+  .intro-copy .intro-actions {
+    margin-top: 22px;
+  }
+  .intro-art {
+    position: static;
+    width: min(100%, 510px);
+    margin-top: 24px;
+  }
+  .intro-actions .primary {
+    padding-inline: 14px;
+    font-size: 14px;
+    gap: 8px;
+  }
+  .intro-listen {
+    gap: 8px;
+  }
+  .intro-listen span {
+    width: 26px;
+    height: 26px;
+  }
+  .intro-header .intro-actions {
+    gap: 12px;
+  }
+  .intro-header .intro-actions .primary {
+    min-height: 42px;
+  }
+  .intro-header .brand {
+    font-size: 34px;
+    gap: 6px;
+  }
+  .intro-header .brand img {
+    width: 25px;
+  }
+  .intro-signin {
+    font-size: 14px;
+  }
+  .intro-languages > div {
+    gap: 2px 18px;
+  }
+  .intro-languages .overline {
+    margin-bottom: 8px;
+  }
+  .intro-method > div,
+  .intro-membership > div,
+  .intro-faq {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .intro-method img {
+    max-width: 360px;
+    margin-bottom: 14px;
+  }
+  .intro-faq summary {
+    font-size: 16px;
+  }
+  .intro footer {
+    gap: 18px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 390px) {
+  .intro-header .intro-actions {
+    gap: 8px;
+  }
+  .intro-header .primary {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .intro-header .icon-button {
+    width: 32px;
+  }
+  .intro-copy .intro-actions {
+    gap: 12px;
+  }
+  .intro-copy .primary {
+    padding-inline: 12px;
+  }
+  .intro-copy .primary svg {
+    display: none;
+  }
+  .intro footer .brand {
+    width: 100%;
+  }
+  .intro-all {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 350px) {
+  .intro-copy .intro-actions {
+    gap: 10px;
+  }
+  .intro-copy .primary,
+  .intro-listen {
+    font-size: 13px;
+  }
+  .intro-copy .primary {
+    padding-inline: 10px;
+  }
+}

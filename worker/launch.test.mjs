@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { launchSettings } from '../src/launch.ts'
+import { assetHeaders } from '../scripts/headers.mjs'
+import worker from './index.ts'
+
+test('only the liveness probe is anonymous, and returns no configuration', async () => {
+  const probe = await worker.fetch(new Request('https://pilar.example/api/health'), {})
+  assert.equal(probe.status, 200)
+  assert.equal(probe.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await probe.json(), { ok: true })
+  for (const path of ['state', 'health/private', 'delivery']) {
+    const response = await worker.fetch(new Request('https://pilar.example/api/' + path), {})
+    assert.equal(response.status, 401)
+  }
+})
+
+test('connected clients require a public HTTPS Auth endpoint', () => {
+  const auth = 'https://branch.neonauth.example/db/auth'
+  assert.doesNotThrow(() => launchSettings({ VITE_NEON_AUTH_URL: auth }))
+  for (const url of ['http://auth.example', 'https://u:p@auth.example', auth + '?q=1', auth + '#token'])
+    assert.throws(() => launchSettings({ VITE_NEON_AUTH_URL: url }), /VITE_NEON_AUTH_URL/)
+})
+
+test('account billing and Google require connected Auth and reject mixed checkout modes', () => {
+  const auth = { VITE_NEON_AUTH_URL: 'https://branch.neonauth.example/db/auth' }
+  assert.equal(launchSettings(auth).billing, false)
+  assert.equal(launchSettings(auth).google, false)
+  assert.throws(() => launchSettings({ VITE_BILLING: 'true' }))
+  assert.throws(() => launchSettings({ VITE_GOOGLE_AUTH: 'true' }))
+  const connected = { ...auth, VITE_BILLING: 'true', VITE_GOOGLE_AUTH: 'true' }
+  assert.equal(launchSettings(connected).billing, true)
+  assert.equal(launchSettings(connected).google, true)
+  assert.throws(() =>
+    launchSettings({ ...connected, VITE_SUPPORT_PORTAL: 'https://billing.stripe.com/p/login/example' }),
+  )
+})
+
+test('funding is opt-in, requires a portal for checkout, and preserves portal-only access', () => {
+  const empty = launchSettings({})
+  assert.equal(empty.sponsor, null)
+  assert.equal(empty.checkout, '')
+  const portal = { VITE_SUPPORT_PORTAL: 'https://billing.stripe.com/p/login/example' }
+  assert.equal(launchSettings(portal).portal, portal.VITE_SUPPORT_PORTAL)
+  const checkout = { VITE_SUPPORT_CHECKOUT: 'https://buy.stripe.com/example' }
+  assert.throws(() => launchSettings(checkout))
+  assert.throws(() => launchSettings({ ...checkout, ...portal }))
+  const valid = { ...checkout, ...portal, VITE_SUPPORT_MONTHLY_PRICE: 'USD 3' }
+  assert.equal(launchSettings(valid).price, 'USD 3')
+  for (const bad of [
+    'https://buy.stripe.com.example/a',
+    'https://x@buy.stripe.com/a',
+    'http://buy.stripe.com/a',
+  ])
+    assert.throws(() => launchSettings({ ...valid, VITE_SUPPORT_CHECKOUT: bad }))
+  const sponsor = { VITE_SPONSOR_NAME: 'Example', VITE_SPONSOR_MESSAGE: 'Example text' }
+  assert.throws(() => launchSettings(sponsor))
+  assert.throws(() => launchSettings({ ...sponsor, VITE_SPONSOR_URL: 'javascript:void(0)' }))
+  assert.equal(
+    launchSettings({ ...sponsor, VITE_SPONSOR_URL: 'https://example.org' }).sponsor.name,
+    'Example',
+  )
+})
+
+test('asset policy trusts the build bootstrap and selected Auth origin', () => {
+  const html = '<script>first()</script><script src="/bundle.js"></script><script>second()</script>'
+  const headers = assetHeaders(html, 'https://auth.example.test/db/auth')
+  assert.match(headers, /connect-src 'self' https:\/\/auth.example.test\n/)
+  assert.equal(headers.match(/sha256-/g).length, 2)
+  assert.doesNotMatch(headers, /script-src [^;]*unsafe-inline/)
+  assert.throws(() => assetHeaders(html, 'https://user:pass@example.org'))
+})

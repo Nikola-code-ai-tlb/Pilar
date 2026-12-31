@@ -1,0 +1,80 @@
+# Pilar
+
+Pilar is a daily language reader built with React 19, TanStack Start, Vite and Tailwind CSS v4. Each reading is a drum in a Greek column. Select a drum to reopen the article, hear the recording and revisit saved words and responses.
+
+## Inviting readers
+
+The homepage offers an audio preview and free samples in five languages. **Invite** shares a public sample. Try [Spanish](http://127.0.0.1:5173/?sample=es) locally. Signed-in readers go directly to their library and can pause or resume a track under **Track details**.
+
+[Open Pilar](https://pilar.nikolamarkovic-idea.workers.dev/) and join free with Google or email. Free accounts get up to five manual lesson requests per UTC day. [Pilar Plus](docs/billing.md) raises the limit to ten total for US$3 a month, including applicable tax. Starting a track or swapping a reading consumes a request, even if generation fails. Both plans depend on daily availability. Manage or cancel a subscription in **Profile & settings → Membership & billing**.
+
+## Run locally
+
+Use Node 24 and pnpm 9.15.9. The sample needs no credentials. Keep real keys in ignored local files or your deployment secret store. Browser variables prefixed with `VITE_` are public. See the [browser template](.env.example), [Worker template](.dev.vars.example) and [billing template](.env.billing.example).
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open [Pilar](http://127.0.0.1:5173). **Open reader** goes to [your library](http://127.0.0.1:5173/?reader=1). A new library opens on Drum 14 of a 60-day Russian A2 track. The first 13 results and the initial dictionary are examples. Your changes persist in this browser. Offline readings include three extra Russian lessons from ScienceDaily, BBC News and Project Gutenberg. New local tracks can open a first sample with English explanations in Russian, Spanish, German, French or Italian. Daily scheduling requires a connected account.
+
+- Select any word to pause the recording, see its meaning and sentence translation and save it. Plum underlines mark saved words from this lesson or unmastered words from earlier ones.
+- Drag the waveform or use its arrow keys. Choose the slow recording, the normal recording or 1.25× playback of the normal recording. Skip between sentences and loop a single sentence. Toggle phonetics or use the translation button beside **Aa**.
+- Open **Keystone notes** for two language comparisons and words saved in this lesson. Under **Practice**, answer all three questions, repeat the sentence and write a short response. Completing the lesson saves your score, writing and shadowing self-report. Pilar does not record the microphone.
+- Open **Dictionary** for cloze recall and mark a word new, learning or mastered. Use the column with a pointer or arrow keys and Enter. On phones, open it from the drum number or menu.
+- Select the language in the header and choose **New track** for onboarding. The profile menu opens theme and account settings.
+
+## Reading sources
+
+On the daily lesson, choose a card to read from that publisher or choose **Swap source** to let Pilar select a different article. Earlier versions remain in History. **Paste article** accepts one public URL or a 20–50,000 character snippet. Custom material is used for that lesson only. The adapted lesson is retained with your other readings. Avoid including sensitive information in a public URL.
+
+Use the thumbs on the card or lesson header to prioritize or hide a source for this track. **Undo** restores the previous preference. **Show hidden sources** lets you restore a publisher later. Open **Topics** to restrict automatic selection to matching publishers. Without a filter, the learning path increases the weight of matching sources. Prioritized publishers receive five times their usual sampling weight. Custom text and links are always manual. A thumbs up on the custom card pins it near the front.
+
+For a guest, Pilar first looks for an unused matching sample. To generate fresh lessons, run Ollama with the `gemma4:e4b` model on the local machine and open the Vite server on loopback. The pinned eSpeak NG package provides local speech after `pnpm install`. The local server fetches public sources and passes excerpts to Ollama. It generates aligned speech when you open a new lesson. If local speech is unavailable, playback depends on your browser’s installed voices. A fresh lesson can take several minutes. The static frontend alone supports the bundled content.
+
+## Accounts and connected operation
+
+See the [production release guide](docs/production.md) and [Google setup](docs/google.md). Run `pnpm build:production` to build and check the connected client without publishing. The separate [email-only beta](docs/beta.md) keeps Google, payments and ads switched off. Its operations guide covers limits and data requests.
+
+Choose **Sign in** or **Join free** on the sample or open **Profile & settings**. Use **Forgot password?** to get a code by email, then choose a new password. Sign out from your profile to return to the guest library.
+
+To test the connected interface locally, use a development Neon Auth branch and matching Worker in `.env.connected.local` as described in [Connected development](docs/backend.md#connected-development). Run `pnpm dev:connected`. Changes persist on that deployment. Production Auth intentionally blocks localhost. Regular `pnpm dev` runs the standalone sample by default.
+
+Follow [Neon and Cloudflare setup](docs/backend.md) to deploy Neon Postgres, managed Better Auth and the speech function, plus Cloudflare Workers AI and private R2 audio storage. The Worker serves the static TanStack Start shell and handles the API, generation and scheduling. In development Vite proxies `/api` to port 8787. The sample and authenticated libraries are separate. Guest progress stays on the device.
+
+The connected generator supports 18 target languages and seven topic paths. It sends the excerpt and learning profile to Workers AI and parses delimited Markdown sections. [ElevenLabs narration](docs/backend.md#optional-elevenlabs-narration) uses a single timed recording for all playback speeds when the workspace has an active commercial plan and enough credits. Neon eSpeak NG provides fallback audio. The estimated 80/20 difficulty split is a curriculum target. Both plans allow two active schedules per account. Shared daily limits protect scheduled lessons. Readers can flag a lesson, export their learning data or request account deletion. Provider quotas still apply.
+
+## Language profiles
+
+[The registry](src/languages.ts) defines the 18 target languages. Each profile supplies its native name, availability, writing system, reading aids, grammar example, teaching instructions and voices. All 18 are live in connected builds. The guest library includes Russian, Spanish, German, French and Italian.
+
+In **New track**, choose **Language variety** for Spanish, German, French, English, Serbian, Arabic or Portuguese. The saved variety guides vocabulary, grammar and pronunciation in new lessons, including scheduled readings. Tracks without a saved variety use the first one listed. Some varieties share a narrator. For example, local Mexican and Argentine Spanish both use the Latin American eSpeak voice.
+
+The **Notes** tab shows a worked grammar example. Select a word for its contextual explanation. Reading controls appear above the passage when supported. Serbian offers Cyrillic and Latin. Chinese offers Simplified and Traditional via a locally served [OpenCC](https://github.com/nk2028/opencc-js) dictionary. Pinyin, furigana, Russian and Ukrainian stress marks, and Arabic vowel marks appear when the lesson contains suitable annotations. Reading preferences are saved per language on this device. Changing the display preserves the original text, saved words and recording.
+
+Chinese and Japanese generation uses word segmentation for unspaced text. Dictionary lookups, review prompts and speech timing use the same word boundaries. Older lessons retain their existing boundaries and remain readable without annotations.
+
+For connected releases, follow the [backend setup](docs/backend.md) in order. Deploy Neon first to apply all migrations through [0009](neon/migrations/0009_plus_allowance.sql) and update the speech function. Then release the Worker and client together.
+
+## Verify
+
+Install Chromium with `pnpm exec playwright install chromium` and run `pnpm check:launch`. This checks types, lint, database migrations, Worker behavior, guest and connected browsers, the built shell and a Worker packaging dry run. It does not publish the site or run migrations on a cloud database.
+
+For the Plus UI alone, run `pnpm test:membership`. This uses simulated Auth and Stripe responses. See the [billing checklist](docs/billing.md#verify-before-launch) for hosted Checkout and provider checks.
+
+With the dev server running, `pnpm inspect` captures desktop and mobile screenshots using Playwright MCP in an isolated browser under `tmp/inspection`. The browser suite also checks the reader with axe, controls playback at three speeds and tests source preferences, swaps, archived versions, mobile and desktop lookup, onboarding and practice.
+
+With the local model and speech engine ready, run `pnpm verify:live` to fetch two editorial feeds and a custom NASA article. The check generates lessons, round-trips Markdown and verifies speech timing and translation coverage. It writes the generated Markdown to `tmp/live`. External publishers and model outputs can change. To test just one connector, append `sciencedaily`, `bbc`, `custom` or `gutenberg` to the command.
+
+## Sources and assets
+
+[theme.css](src/styles/theme.css) defines the Soft Lavender palette and layout dimensions. The reader pairs Space Indigo text with a light Seashell surface. Dark mode uses Space Indigo as the background. Richer plum tones distinguish controls and saved words. The [illustrations](docs/illustrations.md) follow the lesson category, including when reopening a saved edition. Older readings without a recorded category use the learning path. Uncategorized custom readings use the typewriter. The [column](src/components/Column.tsx) uses SVG. Fonts are served locally through Fontsource.
+
+The bundled lessons use original learner-level texts with per-lesson links to UNESCO and the Acropolis Museum. Drum 14 draws on [The Parthenon Gallery](https://www.theacropolismuseum.gr/en/exhibit-halls/parthenon-gallery).
+
+- To regenerate the Russian recordings with the local Piper Dmitri model and alignment data, run `uv run scripts/audio.py`. The script verifies model checksums.
+- To regenerate the three additional Russian source samples, run `node scripts/source-audio.mjs`.
+- To rebuild the other four samples, run `node scripts/starter-audio.ts`.
+
+The five public previews use [prerecorded ElevenLabs audio](docs/backend.md#public-samples). The local authoring commands above replace those recordings with local speech. The included audio is ready to use for development and frontend builds.
