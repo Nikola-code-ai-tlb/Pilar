@@ -3,7 +3,121 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { mockDatabase } from '../neon/tests/mock.mjs'
 import { artworkKey, legacyArtworkKey } from './artwork.ts'
+import { Account, claim } from './database.ts'
 import worker from './index.ts'
+
+test('a missing cover is queued with its new edition across all publication paths', async (t) => {
+  const env = await mockDatabase(t)
+  const { db, user } = env
+  const account = new Account(env, user)
+  const track = {
+    id: crypto.randomUUID(),
+    target_lang: 'es',
+    baseline_cefr: 'A2',
+    known_langs: ['en'],
+    path_topic: 'Football',
+    topic_tags: ['Football'],
+    source_preferences: {},
+    goal_spec: 'Read sports news',
+    total_goal_days: 3,
+    architectural_order: 'doric',
+    cron_schedule: { time: '11:00', timezone: 'UTC', minutes: 3 },
+  }
+  const draft = () => ({
+    id: crypto.randomUUID(),
+    track_id: track.id,
+    day: 1,
+    cefr: 'A2',
+    title: 'El partido',
+    translation: 'The match',
+    connector_id: 'bbc_sport',
+    connector_source: 'BBC Sport',
+    source_title: 'A report',
+    source_url: 'https://www.bbc.com/sport/example',
+    paragraphs: [{ text: 'El equipo gana.' }],
+  })
+  const daily = await account.publish(draft(), track)
+  const extra = await account.publishExtra({ ...draft(), artwork: null }, daily.id)
+  const swap = await account.publish(draft(), undefined, daily.id)
+  // A stale swap cannot leave a job behind, nor can an approved illustration.
+  await assert.rejects(account.publish(draft(), undefined, daily.id), { status: 409 })
+  await account.publishExtra({ ...draft(), artwork: 'reference' }, swap.id)
+  await account.publishExtra({ ...draft(), artwork: 'subject' }, swap.id)
+  await db.exec(`
+    update pilar.lessons set date = date - 1;
+    update pilar.tracks set next_delivery = now() + interval '15 minutes';
+  `)
+  const { lease } = await claim(env)
+  const next = await account.publish({ ...draft(), day: 2 }, undefined, undefined, lease)
+  const pending = await db.query(`
+    select q.user_id, q.lesson_id, q.image_url, q.attempts, l.content ? 'artwork' as marker
+    from pilar.archive_artwork q join pilar.lessons l on (l.user_id,l.id)=(q.user_id,q.lesson_id)
+    order by lesson_id`)
+  assert.deepEqual(
+    pending.rows,
+    [daily.id, extra.id, swap.id, next.id].sort().map((lesson_id) => ({
+      user_id: user,
+      lesson_id,
+      image_url: null,
+      attempts: 0,
+      marker: false,
+    })),
+  )
+  // No re-download on unchanged polls. A completed cover is detectable even
+  // when the number of released lessons stays constant.
+  assert.equal(await account.state('5', '2'), null)
+  assert.equal(await account.state('5'), null)
+  const image = await readFile('public/heroes/football.webp')
+  const stored = []
+  let verdict = 'DRAWING'
+  let renders = 0
+  const retry = () =>
+    worker.scheduled(
+      {},
+      {
+        DATABASE_URL: env.DATABASE_URL,
+        AUDIO: { put: async (key) => stored.push(key) },
+        IMAGES: { info: async () => ({ width: 1024, height: 448, format: 'image/webp' }) },
+        AI: {
+          run: async (_, { messages }) => {
+            if (messages)
+              return {
+                choices: [
+                  {
+                    message: {
+                      content: messages[0].content.startsWith('Review the finished')
+                        ? verdict
+                        : 'SKIP | A football on the field',
+                    },
+                  },
+                ],
+              }
+            renders++
+            return { image: image.toString('base64') }
+          },
+        },
+      },
+    )
+  await retry()
+  assert.equal(renders, 3)
+  assert.deepEqual(stored, [])
+  assert.equal(await account.state('5', '2'), null)
+  verdict = 'PASS'
+  await retry()
+  assert.equal(renders, 3)
+  await db.exec('update pilar.archive_artwork set retry_at=now()')
+  await retry()
+  assert.equal(renders, 6)
+  assert.deepEqual(stored.sort(), [daily, extra, swap].map((l) => artworkKey(user, l.id)).sort())
+  assert.deepEqual((await db.query('select lesson_id,attempts from pilar.archive_artwork')).rows, [
+    { lesson_id: next.id, attempts: 0 },
+  ])
+  const updated = await account.state('5', '2')
+  assert.equal(updated.lessons.find((l) => l.id === extra.id).artwork, 'subject')
+  assert.equal(await account.state('5', '5'), null)
+  assert.equal(await new Account(env, crypto.randomUUID()).state('0', '0'), null)
+  assert.equal((await db.query('select * from pilar.generation_usage')).rows.length, 0)
+})
 
 test('cron fills queued archive covers once, limits retries and preserves the library', async (t) => {
   const { db, user, DATABASE_URL } = await mockDatabase(t)
@@ -104,6 +218,7 @@ test('cron fills queued archive covers once, limits retries and preserves the li
       delete: async (key) => removed.push(key),
     },
     IMAGES: {
+      info: async () => ({ width: 1024, height: 448, format: 'image/webp' }),
       input: () => ({
         transform: () => ({
           output: async () => ({
@@ -114,6 +229,8 @@ test('cron fills queued archive covers once, limits retries and preserves the li
     },
     AI: {
       run: async (_, { multipart, messages }) => {
+        if (messages?.[0].content.startsWith('Review the finished'))
+          return { choices: [{ message: { content: 'PASS' } }] }
         if (messages)
           return {
             choices: [

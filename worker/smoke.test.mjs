@@ -180,9 +180,12 @@ test('authenticated sources, audio, swaps, preference conflicts and cron with si
     NEON_AUTH_URL: issuer + '/neondb/auth',
     SPEECH_URL: 'https://speech.example.invalid/',
     SPEECH_SECRET: 'test-secret',
+    IMAGES: { info: async () => ({ format: 'image/webp', width: 1024, height: 448 }) },
     AI: {
       run: async (model, options) => {
         if (model === '@cf/black-forest-labs/flux-2-klein-4b') return { image: cover.toString('base64') }
+        if (options.messages[0].content.startsWith('Review the finished'))
+          return { choices: [{ message: { content: 'PASS' } }] }
         if (Array.isArray(options.messages[1].content))
           return { choices: [{ message: { content: 'SKIP | A large old temple in an ancient city' } }] }
         assert.ok(!Object.hasOwn(options, 'response_format'))

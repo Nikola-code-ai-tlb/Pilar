@@ -104,6 +104,7 @@ function studio(t) {
   const writes = [],
     requests = [],
     reviews = [],
+    inspections = [],
     assets = [],
     transforms = []
   const style = Buffer.from('engraving')
@@ -116,6 +117,7 @@ function studio(t) {
       },
     },
     IMAGES: {
+      info: async () => ({ format: 'image/webp', width: 1024, height: 448 }),
       input: (stream) => ({
         transform: (settings) => {
           transforms.push(settings)
@@ -135,8 +137,15 @@ function studio(t) {
     AI: {
       run: async (model, options) => {
         if (options.messages) {
+          if (options.messages[0].content.startsWith('Review the finished')) {
+            inspections.push(options.messages[1].content)
+            const verdict = env.verdicts.shift()
+            if (verdict instanceof Error) throw verdict
+            return { choices: [{ message: { content: verdict }, finish_reason: env.finish }] }
+          }
           reviews.push(options.messages[1].content)
-          return { choices: [{ message: { content: env.brief } }] }
+          const content = Array.isArray(env.brief) ? env.brief.shift() : env.brief
+          return { choices: [{ message: { content } }] }
         }
         const form = await new Response(options.multipart.body, {
           headers: { 'Content-Type': options.multipart.contentType },
@@ -147,6 +156,8 @@ function studio(t) {
     },
     AUDIO: { put: async (key, data, options) => writes.push({ key, data, options }) },
     brief: 'MATCH | A geologist studying translucent zircon crystals',
+    verdicts: Array(4).fill('PASS'),
+    finish: 'stop',
     images: [image.toString('base64')],
   }
   globalThis.HTMLRewriter = class {}
@@ -156,11 +167,11 @@ function studio(t) {
   const download = t.mock.method(globalThis, 'fetch', async (url) =>
     url.includes('crystal.webp') ? photo() : new Response('Missing', { status: 404 }),
   )
-  return { env, user, writes, requests, reviews, assets, transforms, download }
+  return { env, user, writes, requests, reviews, inspections, assets, transforms, download }
 }
 
 test('a selected lead photo and Pilar engraving go to FLUX together, and only the render is saved', async (t) => {
-  const { env, user, writes, requests, reviews, assets, transforms } = studio(t)
+  const { env, user, writes, requests, reviews, inspections, assets, transforms } = studio(t)
   const edition = {
     ...lesson,
     source_topic: 'Science & Nature',
@@ -185,6 +196,11 @@ test('a selected lead photo and Pilar engraving go to FLUX together, and only th
   assert.match(reviews[0][0].text, /adapted detail/)
   assert.match(reviews[0][1].image_url.url, /^data:image\/jpeg;base64,/)
   assert.ok(!JSON.stringify(reviews).includes('private'))
+  assert.equal(inspections.length, 1)
+  assert.match(inspections[0][0].text, /adapted detail/)
+  assert.doesNotMatch(inspections[0][0].text, /secret|private|https/)
+  assert.equal(inspections[0][1].image_url.url, 'data:image/webp;base64,' + image.toString('base64'))
+  assert.equal(inspections[0][2].image_url.url, reviews[0][1].image_url.url)
   assert.doesNotMatch(form.get('prompt'), /private|https|adapted detail/)
   assert.equal(writes.length, 1)
   assert.equal(writes[0].key, key)
@@ -194,6 +210,8 @@ test('a selected lead photo and Pilar engraving go to FLUX together, and only th
     kind: 'reference',
     style: 'engraving',
     focus: 'passage',
+    review: 'approved-v1',
+    render: '1',
   })
 })
 
@@ -207,7 +225,7 @@ test('an unrelated photo, a missing photo and an absent photo all illustrate the
   assert.equal(download.mock.callCount(), 2)
   assert.deepEqual(
     reviews.map((parts) => parts.length),
-    [2, 1, 1],
+    [2, 1, 1, 1],
   )
   assert.equal(requests.length, 3)
   for (const { form } of requests) {
@@ -215,6 +233,19 @@ test('an unrelated photo, a missing photo and an absent photo all illustrate the
     assert.equal(form.has('input_image_1'), false)
     assert.match(form.get('prompt'), /tray of zircon/)
   }
+})
+
+test('a skipped photo cannot carry its subject into the passage-only prompt', async (t) => {
+  const { env, user, requests, reviews, inspections } = studio(t)
+  env.brief = ['SKIP | An unrelated church', 'SKIP | A tray of zircon crystals']
+  assert.equal(await saveArtwork(env, user, lesson, '/crystal.webp'), 'subject')
+  assert.equal(reviews.length, 2)
+  assert.equal(reviews[1].length, 1)
+  const prompt = requests[0].form.get('prompt')
+  assert.match(prompt, /zircon crystals/)
+  assert.doesNotMatch(prompt, /church/)
+  assert.equal(inspections[0].length, 2)
+  assert.doesNotMatch(inspections[0][0].text, /church|tray of zircon/)
 })
 
 test('a failed photo render retries with just the reading and style, never exposing a source photograph', async (t) => {
@@ -249,6 +280,100 @@ test('bad style input and an unavailable reviewer leave an adapted-title prompt,
   assert.ok(!requests[0].form.has('input_image_0'))
   assert.match(requests[0].form.get('prompt'), /Secret of the Crystals/)
   assert.ok(!requests[0].form.get('prompt').includes(lesson.source_title))
+})
+
+test('a rejected cover is never stored and fidelity feedback keeps the subject photo for a closer redraw', async (t) => {
+  const { env, user, requests, writes, inspections } = studio(t)
+  const replacement = await readFile('public/heroes/science.webp')
+  env.images.push(replacement.toString('base64'))
+  env.verdicts = ['FIDELITY', 'PASS']
+  assert.equal(await saveArtwork(env, user, lesson, '/crystal.webp'), 'reference')
+  assert.equal(inspections.length, 2)
+  assert.equal(requests.length, 2)
+  const retry = requests[1].form
+  assert.match(retry.get('prompt'), /silhouette, proportions/)
+  assert.equal(retry.get('width'), '1536')
+  assert.equal(retry.get('height'), '672')
+  assert.equal(retry.has('input_image_1'), true)
+  assert.equal(writes.length, 1)
+  assert.deepEqual(writes[0].data, replacement)
+  assert.equal(writes[0].options.customMetadata.render, '2')
+  assert.equal(inspections[1][1].image_url.url, 'data:image/webp;base64,' + replacement.toString('base64'))
+})
+
+test('distorted figures are replaced by a passage-based still life and reviewed without the photo', async (t) => {
+  const { env, user, requests, inspections } = studio(t)
+  env.images.push((await readFile('public/heroes/science.webp')).toString('base64'))
+  env.verdicts = ['DRAWING', 'PASS']
+  assert.equal(await saveArtwork(env, user, lesson, '/crystal.webp'), 'subject')
+  assert.match(requests[1].form.get('prompt'), /simpler still life/)
+  assert.equal(requests[1].form.has('input_image_1'), false)
+  assert.equal(inspections[1].length, 2)
+})
+
+test('a passage-only render is redrawn once, then a second rejection leaves the local fallback', async (t) => {
+  const { env, user, requests, writes, inspections } = studio(t)
+  env.images = Array(4).fill(image.toString('base64'))
+  env.images[1] = (await readFile('public/heroes/science.webp')).toString('base64')
+  env.verdicts = ['PRINT', 'LAYOUT', 'PASS']
+  assert.equal(await saveArtwork(env, user, lesson), undefined)
+  assert.equal(requests.length, 2)
+  assert.equal(inspections.length, 2)
+  assert.match(requests[1].form.get('prompt'), /parallel lines/)
+  assert.equal(writes.length, 0)
+})
+
+test('a byte-identical rerun cannot reverse a rejection', async (t) => {
+  const { env, user, inspections, writes } = studio(t)
+  env.images = Array(2).fill(image.toString('base64'))
+  env.verdicts = ['SUBJECT', 'PASS']
+  assert.equal(await saveArtwork(env, user, lesson), undefined)
+  assert.equal(inspections.length, 1)
+  assert.equal(writes.length, 0)
+})
+
+test('malformed, truncated or unavailable review cannot approve a render, leak content or amplify retries', async (t) => {
+  const { env, user, writes, requests } = studio(t)
+  const logs = t.mock.method(console, 'warn', () => {})
+  const privateData = 'secret-private-instruction'
+  env.verdicts = ['PASS | ' + privateData, '__proto__', null, new Error(privateData), 'PASS']
+  env.images = Array(8).fill(image.toString('base64'))
+  for (let i = 0; i < 5; i++) {
+    if (i === 4) env.finish = 'length'
+    assert.equal(await saveArtwork(env, user, lesson), undefined)
+  }
+  assert.equal(writes.length, 0)
+  assert.equal(requests.length, 5)
+  assert.ok(!JSON.stringify(logs.mock.calls.map((c) => c.arguments)).includes(privateData))
+})
+
+test('wrong aspect, tiny and unsupported candidates cannot reach the critic or storage', async (t) => {
+  const { env, user, writes, requests, inspections } = studio(t)
+  env.images = Array(6).fill(image.toString('base64'))
+  for (const info of [
+    { width: 1024, height: 1024 },
+    { width: 64, height: 28 },
+    { format: 'image/svg+xml' },
+  ]) {
+    env.IMAGES.info = async () => info
+    assert.equal(await saveArtwork(env, user, lesson), undefined)
+  }
+  assert.equal(requests.length, 6)
+  assert.equal(inspections.length, 0)
+  assert.equal(writes.length, 0)
+})
+
+test('an archive attempt is limited to a single screened render and cannot overwrite rejected artwork', async (t) => {
+  const { env, user, writes, requests, inspections } = studio(t)
+  env.images = Array(4).fill(image.toString('base64'))
+  env.verdicts = ['SUBJECT', 'DRAWING', 'LAYOUT', 'PASS']
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    assert.equal(await saveArtwork(env, user, lesson, undefined, { background: true, attempt }), undefined)
+    assert.equal(requests.length, attempt)
+  }
+  assert.equal(inspections.length, 3)
+  assert.equal(new Set(requests.map((r) => r.form.get('prompt'))).size, 3)
+  assert.equal(writes.length, 0)
 })
 
 test('noun art follows the concrete sense and ignores unrelated or unrecognized glossary tags', () => {

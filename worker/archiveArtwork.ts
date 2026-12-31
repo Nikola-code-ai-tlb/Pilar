@@ -28,7 +28,7 @@ export async function refreshArchivedCovers(env: Env) {
   )
   async function processJob(job: Job) {
     const url = job.connector_id === 'custom' ? undefined : (job.image_url ?? undefined)
-    const artwork = await saveArtwork(env, job.user_id, job, url)
+    const artwork = await saveArtwork(env, job.user_id, job, url, { background: true, attempt: job.attempts })
     if (!artwork) return
     const [updated] = await query(
       env,

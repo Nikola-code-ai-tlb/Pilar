@@ -89,8 +89,9 @@ function Privacy() {
         <p>
           Pilar uses Cloudflare Workers AI to illustrate the main subject of the adapted lesson. When
           available, Pilar fetches a publisher image on its servers and uses Cloudflare Images to resize it
-          for use as a visual reference. Pilar saves the finished illustration in private Cloudflare R2
-          storage. Word illustrations come from Pilar’s own library.
+          for use as a visual reference. Workers AI checks the finished drawing against the reading and any
+          selected photo. Pilar saves only approved drawings in private Cloudflare R2 storage. Word
+          illustrations come from Pilar’s own library.
         </p>
         <p>
           If you leave AI grading on in Practice, Cloudflare Workers AI receives the adapted passage,

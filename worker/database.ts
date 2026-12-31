@@ -102,15 +102,19 @@ export class Account {
     }
   }
 
-  async state(ifLessons: string | null): Promise<Library | null> {
+  async state(ifLessons: string | null, ifCovers: string | null = null): Promise<Library | null> {
     if (ifLessons && /^\d{1,8}$/.test(ifLessons)) {
-      const [row] = await query<{ count: number }>(
+      // Only a reader waiting for a cover needs to inspect lesson content.
+      const expected = ifCovers && /^\d{1,8}$/.test(ifCovers) ? Number(ifCovers) : null
+      const [row] = await query<{ count: number; covers: number }>(
         this.env,
         (sql) => sql`
-        select count(*)::integer as count from pilar.lessons
+        select count(*)::integer as count,
+          ${expected === null ? sql`0` : sql`count(content->>'artwork')::integer`} as covers
+        from pilar.lessons
         where user_id = ${this.user} and available_at <= now()`,
       )
-      if (row.count === Number(ifLessons)) return null
+      if (row.count === Number(ifLessons) && (expected === null || row.covers === expected)) return null
     }
     const [tracks, lessons, history, dictionary] = await Promise.all([
       this.all<Track>(
@@ -275,27 +279,44 @@ export class Account {
     return { history, saved, recent }
   }
 
+  private async publishDate(edition: Lesson, statement: (sql: SQL, content: string) => ReturnType<SQL>) {
+    const [row] = await query<{ date: string }>(this.env, (sql) => {
+      const publish = statement(sql, JSON.stringify({ ...edition, artwork: edition.artwork ?? undefined }))
+      if (edition.artwork) return publish
+      // Queue only this newly published lesson, in the same transaction. The
+      // materialized result runs the publisher once, before the foreign key check.
+      // Retrying from the passage needs no image URL or additional learner slot.
+      return sql`
+        with published as materialized (${publish}), queued as (
+          insert into pilar.archive_artwork(user_id,lesson_id)
+          select ${this.user},${edition.id}::uuid from published
+        )
+        select date from published`
+    })
+    return row.date
+  }
+
   async publishExtra(edition: Lesson, dailyId: string) {
-    const [row] = await query<{ date: string }>(
-      this.env,
-      (sql) =>
-        sql`select pilar.publish_extra(${this.user}, ${JSON.stringify(edition)}::jsonb, ${dailyId}::uuid)::text as date`,
+    const date = await this.publishDate(
+      edition,
+      (sql, content) =>
+        sql`select pilar.publish_extra(${this.user}, ${content}::jsonb, ${dailyId}::uuid)::text as date`,
     )
-    return { ...edition, extra: true, superseded: true, date: row.date }
+    return { ...edition, extra: true, superseded: true, date }
   }
 
   async publish(edition: Lesson, foundation?: Track, replacingId?: string, lease?: string) {
-    const [row] = await query<{ date: string }>(this.env, (sql) =>
+    const date = await this.publishDate(edition, (sql, content) =>
       lease
         ? sql`select pilar.publish_claimed_drum(
-            ${this.user}, ${JSON.stringify(edition)}::jsonb, ${lease}::timestamptz
+            ${this.user}, ${content}::jsonb, ${lease}::timestamptz
           )::text as date`
         : sql`select pilar.publish_drum(
-            ${this.user}, ${JSON.stringify(edition)}::jsonb,
+            ${this.user}, ${content}::jsonb,
             ${foundation ? JSON.stringify(foundation) : null}::jsonb, ${replacingId ?? null}::uuid
           )::text as date`,
     )
-    return { ...edition, date: row.date }
+    return { ...edition, date }
   }
 
   async saveWord(lesson: Lesson, entry: Entry) {

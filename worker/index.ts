@@ -281,7 +281,7 @@ async function handle(request: Request, env: Env & { PILAR_REVISION?: string }) 
     if (request.method === 'DELETE') return json(await deletion(env, user, 'cancel'))
   }
   if (request.method === 'GET' && path === '/api/state') {
-    const data = await account.state(url.searchParams.get('ifLessons'))
+    const data = await account.state(url.searchParams.get('ifLessons'), url.searchParams.get('ifCovers'))
     return data ? json(data) : new Response(null, { status: 204 })
   }
   const artwork = path.match(/^\/api\/artwork\/([^/]+)$/)

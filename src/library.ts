@@ -248,19 +248,21 @@ export function useLibrary(session: Session | null, sample: string) {
   useEffect(() => {
     if (!user) return
     let mounted = true
-    let count: number | undefined
+    let condition = ''
     const refresh = (full = false) => {
-      api(user, full || count === undefined ? 'state' : 'state?ifLessons=' + count)
-        .then((lib) => {
+      api(user, full ? 'state' : 'state' + condition)
+        .then((lib: Library | null) => {
           if (mounted && lib) {
-            count = lib.lessons.length
+            const covers = lib.lessons.filter((lesson) => lesson.artwork).length
+            condition = '?ifLessons=' + lib.lessons.length
+            if (covers < lib.lessons.length) condition += '&ifCovers=' + covers
             setData(lib)
             setOpening('ready')
           }
         })
         .catch((e) => {
           if (!mounted) return
-          if (count === undefined) setOpening('failed')
+          if (!condition) setOpening('failed')
           else setIssue(e.message)
         })
     }
