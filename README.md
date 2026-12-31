@@ -55,7 +55,7 @@ The **Notes** tab shows a worked grammar example. Select a word for its contextu
 
 Chinese and Japanese generation uses word segmentation for unspaced text. Dictionary lookups, review prompts and speech timing use the same word boundaries. Older lessons retain their existing boundaries and remain readable without annotations.
 
-For connected releases, follow the [backend setup](docs/backend.md) in order. Deploy Neon first to apply all migrations through [0009](neon/migrations/0009_plus_allowance.sql) and update the speech function. Then release the Worker and client together.
+Follow [backend setup](docs/backend.md) to provision a new environment. For the existing production site, pushes to `main` [test the build, migrate Neon and deploy to Cloudflare](docs/production.md#automatic-production-releases). Append schema changes as new numbered SQL files. The Neon speech function has a separate deployment command.
 
 ## Verify
 

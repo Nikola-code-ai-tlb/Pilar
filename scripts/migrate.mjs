@@ -2,12 +2,18 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import pg from 'pg'
 
-const directory = new URL('../neon/migrations/', import.meta.url)
+const migrations = new URL('../neon/migrations/', import.meta.url)
 
 // Also used by the Worker preflight. This comparison must stay read-only.
-export async function pendingMigrations(client) {
-  const files = (await readdir(directory)).filter((file) => /^\d+_[\w-]+\.sql$/.test(file)).sort()
+export async function pendingMigrations(client, directory = migrations) {
+  const entries = await readdir(directory, { withFileTypes: true })
+  const files = entries.map((entry) => entry.name).sort()
   if (!files.length) throw new Error('Missing migrations')
+  if (
+    entries.some((entry) => !entry.isFile() || !/^\d{4}_[\w-]+\.sql$/.test(entry.name)) ||
+    files.some((file, i) => Number(file.slice(0, 4)) !== i + 1)
+  )
+    throw new Error('Invalid migration sequence')
   const { rows } = await client.query(
     'select filename, sha256 from pilar_migrations.applied order by filename',
   )
@@ -24,20 +30,38 @@ export async function pendingMigrations(client) {
 }
 
 // One direct connection holds the lock and the transaction for the whole migration.
-export async function migrate(client) {
+export async function migrate(client, { production = false, directory = migrations } = {}) {
   const applied = []
   await client.query('begin')
   try {
-    await client.query("set local lock_timeout = '10s'")
+    await client.query("set local lock_timeout = '5s'")
+    if (production) {
+      await client.query("set local statement_timeout = '30s'")
+      await client.query("set local idle_in_transaction_session_timeout = '30s'")
+    }
     await client.query("select pg_advisory_xact_lock(hashtext('pilar.migrations'))")
     const auth = await client.query(`select to_regclass('neon_auth."user"') as users`)
     if (!auth.rows[0].users) throw new Error('Missing Neon Auth')
-    await client.query('create schema if not exists pilar_migrations')
-    await client.query('revoke all on schema pilar_migrations from public')
-    await client.query(`create table if not exists pilar_migrations.applied (
-      filename text primary key, sha256 text not null, applied_at timestamptz not null default now()
-    )`)
-    for (const { file, sql, hash } of await pendingMigrations(client)) {
+    if (production) {
+      // Automated releases may extend an existing Pilar database, never initialize one.
+      const baseline = await client.query(`select to_regclass('pilar.tracks') is not null
+        and to_regclass('pilar.lessons') is not null
+        and exists (select 1 from pilar_migrations.applied where filename = '0009_plus_allowance.sql')
+        as ready`)
+      if (!baseline.rows[0].ready) throw new Error('Missing Pilar baseline')
+    } else {
+      await client.query('create schema if not exists pilar_migrations')
+      await client.query('revoke all on schema pilar_migrations from public')
+      await client.query(`create table if not exists pilar_migrations.applied (
+        filename text primary key, sha256 text not null, applied_at timestamptz not null default now()
+      )`)
+    }
+    const pending = await pendingMigrations(client, directory)
+    if (production && pending.length) {
+      const { checkAutomaticMigration } = await import('./migration-policy.mjs')
+      for (const { sql } of pending) await checkAutomaticMigration(sql)
+    }
+    for (const { file, sql, hash } of pending) {
       await client.query(sql)
       await client.query('insert into pilar_migrations.applied (filename, sha256) values ($1, $2)', [
         file,
@@ -45,6 +69,8 @@ export async function migrate(client) {
       ])
       applied.push(file)
     }
+    if (production && (await pendingMigrations(client, directory)).length)
+      throw new Error('Incomplete migration history')
     await client.query('commit')
     return applied
   } catch (error) {

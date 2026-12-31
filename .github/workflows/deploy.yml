@@ -13,7 +13,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Nikola-code-ai-tlb/Pilar'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        env:
+          POSTGRES_DB: pilar_rehearsal
+          POSTGRES_PASSWORD: fixture-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pilar_rehearsal"
+          --health-interval 3s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: |
+          npm install --global --ignore-scripts pnpm@9.15.9
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check types, lint, database and Worker
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test:db
+          pnpm test:worker
+      - name: Rehearse upgrades and rollback on disposable PostgreSQL 18
+        env:
+          REHEARSAL_PASSWORD: fixture-${{ github.run_id }}-${{ github.run_attempt }}
+          REHEARSAL_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: node scripts/rehearse-migrations.mjs
+
   production:
+    needs: validate
     if: github.ref == 'refs/heads/main' && github.repository == 'Nikola-code-ai-tlb/Pilar'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -31,24 +71,10 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check production migration history
-        env:
-          APPLIED_TREE: ${{ vars.NEON_MIGRATIONS_TREE }}
-        run: |
-          if [[ "$(git rev-parse HEAD:neon/migrations)" != "$APPLIED_TREE" ]]; then
-            echo "::error::Apply and verify the Neon migrations first. See docs/production.md."
-            exit 1
-          fi
       - name: Install locked dependencies
         run: |
           npm install --global --ignore-scripts pnpm@9.15.9
-          pnpm install --frozen-lockfile
-      - name: Check types, lint, database and Worker
-        run: |
-          pnpm typecheck
-          pnpm lint
-          pnpm test:db
-          pnpm test:worker
+          pnpm install --frozen-lockfile --ignore-scripts
       - name: Build and test the connected site
         env:
           VITE_NEON_AUTH_URL: ${{ secrets.VITE_NEON_AUTH_URL }}
@@ -60,7 +86,24 @@ jobs:
           pnpm exec playwright install --with-deps chromium
           pnpm build:production
           git diff --exit-code --quiet
-      - name: Guard against stale releases
+      - name: Check Cloudflare before changing the database
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/cloudflare-release.mjs preflight
+      - name: Guard against stale migrations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Apply and verify production migrations
+        timeout-minutes: 4
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          NEON_BRANCH_ID: ${{ secrets.NEON_BRANCH_ID }}
+          PILAR_AUTH_URL: ${{ secrets.VITE_NEON_AUTH_URL }}
+        run: node scripts/release-database.mjs
+      - name: Guard against stale deployments
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,7 +113,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          node scripts/cloudflare-release.mjs preflight
           pnpm exec wrangler deploy --var "PILAR_REVISION:$GITHUB_SHA" --message "GitHub $GITHUB_SHA"
       - name: Verify the live revision and HTML
         run: node scripts/cloudflare-release.mjs verify

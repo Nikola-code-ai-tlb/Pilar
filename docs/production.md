@@ -2,15 +2,23 @@
 
 [Pilar’s public site](https://pilar.nikolamarkovic-idea.workers.dev/) serves the homepage at `/`, shareable samples such as `/?sample=es` and the saved reader at `/?reader=1`. Signed-in readers open their library. [Pilar Plus](billing.md) raises the manual lesson limit from five to ten requests per UTC day for US$3 a month, including applicable tax. Both plans depend on daily availability and allow two active schedules.
 
-## Automatic Cloudflare releases
+## Automatic production releases
 
-[Deploy Pilar](../.github/workflows/deploy.yml) runs on pushes to `main`. It checks types, lint, database and Worker tests, builds the connected site with Google and Plus enabled, and tests the production shell in Chromium. Only the current head of `main` can publish. Wrangler deploys the Worker and static assets together. The final step compares the live homepage and privacy page with the build and checks the full commit SHA in the `X-Pilar-Revision` header on `/api/health`.
+[Deploy Pilar](../.github/workflows/deploy.yml) runs on pushes to `main`. A separate job runs type checks, lint and tests, then replays the schema on disposable PostgreSQL 18 with mock Auth tables. It checks an upgrade, a repeat run and rollback of a deliberately failed batch. The production job builds the connected site with Google and Plus enabled, tests it in Chromium and checks Cloudflare bindings before migrating Neon.
 
-The GitHub `production` environment allows only the `main` branch. It holds `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with the Individual Workers Editor role for Pilar. The build also needs the public `VITE_NEON_AUTH_URL` and `VITE_CONTACT_EMAIL` values. Runtime credentials for Stripe, ElevenLabs, Neon and speech stay in Cloudflare. The workflow checks the binding names before publishing. Keep credentials out of the repository, build output and logs.
+The GitHub `production` environment allows only the `main` branch. It holds `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` with the Individual Workers Editor role for Pilar. The build uses the public `VITE_NEON_AUTH_URL` and `VITE_CONTACT_EMAIL` settings. Only the migration step receives `DATABASE_URL_UNPOOLED` (the direct schema owner connection) and `NEON_BRANCH_ID` from encrypted environment secrets. When rotating these, check the endpoint against the production Auth URL. Keep the Worker's pooled connection, Stripe, ElevenLabs and speech credentials in Cloudflare.
 
-Cloudflare releases leave Neon and stored lesson audio in place. Deploy changes to the Neon speech service separately. When migrations change, apply and verify them on the production branch before updating the GitHub environment variable `NEON_MIGRATIONS_TREE` to the result of `git rev-parse HEAD:neon/migrations` for the verified commit. The workflow blocks an unverified migration tree. Use **Run workflow** on `main` to retry a release.
+Releases run one at a time. The workflow checks the head of `main` before migration and again before publishing the Worker and site together. The last step compares the live homepage and privacy page with the build and checks the commit SHA in the `X-Pilar-Revision` header on `/api/health`. Deploy the separate Neon speech function with `pnpm deploy:neon` when it changes.
 
-If verification fails after publication, check the active Cloudflare version before retrying. For a code rollback, revert the change on `main` so the checked build and the published revision stay together. A Worker rollback does not undo database changes.
+### Adding migrations
+
+Append the next four-digit file in [neon/migrations](../neon/migrations/), for example `0010_lesson_notes.sql`. Keep earlier files intact. Use schema-qualified names and make each change compatible with the running Worker. The [automatic migration policy](../scripts/migration-policy.mjs) parses each pending file before running any SQL from the batch. It accepts new Pilar tables, enums, nonunique indexes, new invoker functions, revoking public access, and additive columns. A new required column needs a non-null literal default. The checks limit accidents and still require normal code review.
+
+The [database release step](../scripts/release-database.mjs) verifies TLS, the Auth endpoint and database name, the actual Neon branch ID and the existing Pilar schema. Under an advisory lock it checks the applied file names and checksums. Pending changes and their history entries commit in one transaction. Lock waits are limited to five seconds and SQL statements to 30 seconds. The runner reads the history again after commit. A failed check stops publication.
+
+For a rename, removal, data rewrite, function replacement or other unsupported change, stage the compatible changes first. Test the more invasive work on an isolated branch, review the recovery plan and apply it separately with the [migration runner](../scripts/migrate.mjs) on the intended database. Keep the reviewed migration file in Git. Never edit the history table to bypass a failed check.
+
+If migration fails, check the ledger before retrying. If Cloudflare fails after commit, the previous Worker can keep using the extended schema. Fix forward, or revert the application code while retaining committed migration files. Use **Run workflow** on the current `main` to retry. A retry verifies and skips recorded files. A Worker rollback does not undo database changes.
 
 ## Release checks
 
